@@ -4,6 +4,7 @@ import type { CfgSitio } from '@/lib/cfg-sitio'
 import { sinTildes } from '@/lib/validar'
 import { fechaLarga } from '@/lib/fechas'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { flushSync } from 'react-dom'
 import { Check, Clock, MessageCircle, Minus, Plus, Users } from 'lucide-react'
 import { CajaMesa, Derecho } from '@/components/mesa-sillas'
 import { FechaInput } from '@/components/inputs'
@@ -21,7 +22,7 @@ import type { ShowWeb } from '@/lib/shows'
 import type { Marca } from '@/lib/marca'
 import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
-import { consultarHorarios, consultarPlano, crearReservaPublica, type MesaWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
+import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
 
 type Cfg = Props['cfg']
 interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }
@@ -36,6 +37,32 @@ const sumarDias = (iso: string, d: number) => new Date(new Date(iso + 'T12:00:00
 const rango = (m: Pick<MesaWeb, 'capacidad' | 'capacidad_min'>) => (m.capacidad_min > 1 ? `${m.capacidad_min}–${m.capacidad}` : `${m.capacidad}`)
 const MOTIVO: Record<string, string> = { completo: 'Completo', pasado: 'Ya pasó', bloqueado: 'Cerrado', fuera_de_rango: 'No disponible', corte: 'Cerrado' }
 
+
+/** Tiempo máximo de espera del envío de la reserva antes de avisar al cliente que no se pudo guardar. */
+const TIEMPO_MAX_ENVIO_MS = 20000
+const ORIGEN_CRM = 'https://crm.ristosuite.app'
+/** Pausa entre mostrar la pantalla final y abrir WhatsApp automáticamente. */
+const ESPERA_ANTES_DE_WHATSAPP_MS = 900
+
+/**
+ * Manda la solicitud por fetch, que se puede cortar a los 20 s: una acción del servidor colgada no se puede cancelar y los reintentos quedarían en cola detrás de ella.
+ * En el dominio corto (reservas.ristosuite.app) solo se reenvía la página, así que el envío va directo al CRM. Si el fetch falla por otro motivo, prueba con la acción del servidor.
+ */
+async function enviarSolicitud(slug: string, datos: DatosReservaWeb): Promise<ResultadoReserva | 'tiempo' | 'fallo'> {
+  const propio = /^(localhost|127\.0\.0\.1|crm\.ristosuite\.app)$|\.vercel\.app$/.test(window.location.hostname)
+  const corte = new AbortController()
+  const temporizador = setTimeout(() => corte.abort(), TIEMPO_MAX_ENVIO_MS)
+  try {
+    const resp = await fetch(`${propio ? '' : ORIGEN_CRM}/reservar/${slug}/enviar`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(datos), signal: corte.signal })
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+    return (await resp.json()) as ResultadoReserva
+  } catch {
+    if (corte.signal.aborted) return 'tiempo'
+  } finally { clearTimeout(temporizador) }
+  let t2: ReturnType<typeof setTimeout> | undefined
+  const espera = new Promise<'tiempo'>((resolver) => { t2 = setTimeout(() => resolver('tiempo'), TIEMPO_MAX_ENVIO_MS) })
+  try { return await Promise.race([crearReservaPublica(slug, datos), espera]) } catch { return 'fallo' } finally { clearTimeout(t2) }
+}
 
 export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
   const tr = (t: string) => traducir(variante, t)
@@ -103,7 +130,9 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
   const sinWA = !!sede?.sin_whatsapp   // la sede toma reservas sin WhatsApp: se pide el teléfono, la reserva queda registrada (sujeta a confirmación) y no se redirige a ningún lado
   const [error, setError] = useState<string | null>(null)
   const [resultado, setResultado] = useState<Extract<ResultadoReserva, { ok: true }> | null>(null)
-  const [pend, start] = useTransition()
+  const [, start] = useTransition()
+  // Estado propio del botón: la transición de React sigue "pendiente" mientras la llamada al servidor no responde, y el botón quedaría bloqueado.
+  const [enviando, setEnviando] = useState(false)
   const refDatos = useRef<HTMLDivElement>(null)
 
   const elegirSede = (id: string) => { setSedeId(id); setUbicacion(ubicacionesDe(id)[0] ?? ''); setHora(''); setSel([]); setSlots(null); setModo(puedeElegirDe(id) ? null : 'asesor') }
@@ -170,11 +199,24 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
 
   const listoParaDatos = !!hora && (promos.length === 0 || !!promoElegida) && (cualquiera || modo === 'asesor' || (modo === 'elegir' && seleccionValida))
   const enviar = (e: React.FormEvent) => {
-    e.preventDefault(); setError(null)
+    e.preventDefault(); if (enviando) return; setError(null)
     if (!!form.cumple_dia !== !!form.cumple_mes) { setError(tr('Completá el día y el mes del cumpleaños, o dejá los dos vacíos.')); return }
+    setEnviando(true)
     start(async () => {
-      const r = await crearReservaPublica(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
-      if (r.ok) { setResultado(r); window.scrollTo({ top: 0, behavior: 'smooth' }); if (!r.directo) window.location.href = urlWA(r) } else { setError(r.error); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+      // Si el envío no responde (mala conexión) o falla, el botón no queda en "Guardando…" para siempre: se avisa y se puede tocar de nuevo con los datos cargados.
+      let r: ResultadoReserva | 'tiempo' | 'fallo'
+      try {
+        r = await enviarSolicitud(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
+      } finally { setEnviando(false) }
+      if (r === 'tiempo' || r === 'fallo') { setError('No pudimos guardar tu reserva. Revisá tu conexión y tocá de nuevo el botón.'); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+      if (r.ok) {
+        // Primero se dibuja la pantalla "Último paso" (con el botón Enviar por WhatsApp) y recién después se abre WhatsApp: si el celular cambia de app antes de dibujarla,
+        // el cliente vuelve y encuentra el formulario congelado en "Guardando…". Además, un toque directo en el botón es lo que abre la app de forma más confiable en iPhone.
+        const destino = r.directo ? null : urlWA(r)
+        flushSync(() => setResultado(r))
+        window.scrollTo({ top: 0 })
+        if (destino) setTimeout(() => { window.location.href = destino }, ESPERA_ANTES_DE_WHATSAPP_MS)
+      } else { setError(r.error); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
     })
   }
   const campo = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -400,7 +442,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
               <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {hora} · {personas} personas{sede && sedes.length > 1 ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
-              <button disabled={pend} className="btn btn-primary h-12 w-full text-base">{pend ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
+              <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
               <p className="text-center text-xs text-rs-muted">{sinWA ? 'Tu reserva queda registrada y sujeta a confirmación del local.' : tr('No te pedimos el teléfono: usamos el de tu WhatsApp. La reserva se registra cuando nos mandás el mensaje.')}</p>
             </form>
           </section>
