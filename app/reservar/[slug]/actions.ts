@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import type { TurnoPublico } from '@/lib/turnos-web'
 import { limpiarCampana } from '@/lib/promos'
+import { conCodigo } from '@/lib/codigos-error'
 
 export interface SlotWeb { hora: string; disponible: boolean; motivo?: 'fuera_de_rango' | 'pasado' | 'bloqueado' | 'completo' | 'corte'; aviso?: string; /** Nombre del turno al que pertenece (si el local armó turnos). */ turno?: string }
 export interface MesaWeb { id: string; salon_id: string; tipo: 'mesa' | 'deco'; numero: string; x: number; y: number; w: number; h: number; forma: 'cuadrada' | 'redonda'; movil: boolean; capacidad_min: number; capacidad: number; rotacion?: number; sillas?: boolean; sillas_lados?: string[] | null; estado: 'disponible' | 'ocupada' | 'no_apta' | 'deco' }
@@ -17,13 +18,17 @@ export type ResultadoReserva =
 const SLUG = /^[a-z0-9-]{2,49}$/
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 const HORA = /^\d{2}:\d{2}$/
-const rpc = async (fn: string, p: Record<string, unknown>) => { const { data, error } = await createAdminClient().rpc(fn, { p }); return error ? null : (data as Record<string, unknown>) }
+const rpc = async (fn: string, p: Record<string, unknown>) => {
+  const { data, error } = await createAdminClient().rpc(fn, { p })
+  if (error) console.error(`[reservas-web] ${fn}: ${error.message}`)   // queda en los registros de Vercel; al cliente solo se le muestra un código
+  return error ? null : (data as Record<string, unknown>)
+}
 
 /** Horarios de un día y si hay lugar (usa el aforo y las fechas bloqueadas del CRM). */
 export async function consultarHorarios(slug: string, fecha: string, personas: number, ubicacion: string, sede = '', tipo = ''): Promise<{ ok: true; slots: SlotWeb[]; turnos: TurnoPublico[] } | { ok: false; error: string }> {
   if (!SLUG.test(slug) || !FECHA.test(fecha) || !Number.isInteger(personas)) return { ok: false, error: 'Datos no válidos' }
   const r = await rpc('web_horarios', { negocio: slug, fecha, personas, ubicacion, sede, tipo: String(tipo ?? '').slice(0, 40) })   // el tipo filtra los turnos que rigen para él
-  if (!r) return { ok: false, error: 'No pudimos consultar los horarios. Probá de nuevo.' }
+  if (!r) return { ok: false, error: conCodigo('No pudimos consultar los horarios. Probá de nuevo.', 2003) }
   if (r.ok !== true) return { ok: false, error: r.error === 'personas_invalidas' ? 'La cantidad de personas no está permitida para reservar por acá.' : r.error === 'sitio_apagado' ? 'Este sitio de reservas no está disponible.' : 'No pudimos consultar los horarios.' }
   return { ok: true, slots: r.slots as SlotWeb[], turnos: Array.isArray(r.turnos) ? (r.turnos as TurnoPublico[]) : [] }
 }
@@ -32,7 +37,7 @@ export async function consultarHorarios(slug: string, fecha: string, personas: n
 export async function consultarPlano(slug: string, fecha: string, hora: string, personas: number, ubicacion: string, sede = '', reserva = ''): Promise<{ ok: true; salones: SalonWeb[]; mesas: MesaWeb[] } | { ok: false; error: string }> {
   if (!SLUG.test(slug) || !FECHA.test(fecha) || !HORA.test(hora) || !Number.isInteger(personas)) return { ok: false, error: 'Datos no válidos' }
   const r = await rpc('web_plano', { negocio: slug, fecha, hora, personas, ubicacion, sede, reserva: /^[a-z0-9]{6,20}$/i.test(reserva) ? reserva : '' })
-  if (!r || r.ok !== true) return { ok: false, error: 'No pudimos cargar el plano. Podés pedir que un asesor elija tu mesa.' }
+  if (!r || r.ok !== true) return { ok: false, error: conCodigo('No pudimos cargar el plano. Podés pedir que un asesor elija tu mesa.', 3003) }
   return { ok: true, salones: r.salones as SalonWeb[], mesas: r.mesas as MesaWeb[] }
 }
 
@@ -56,11 +61,14 @@ export async function crearReservaPublica(slug: string, d: DatosReservaWeb): Pro
     nombre: String(d.nombre ?? '').slice(0, 80), telefono: String(d.telefono ?? '').slice(0, 30), cumple_dia: String(d.cumple_dia ?? '').slice(0, 2), cumple_mes: String(d.cumple_mes ?? '').slice(0, 2), cumple_anio: String(d.cumple_anio ?? '').slice(0, 4), observaciones: String(d.observaciones ?? '').slice(0, 400), mesas: Array.isArray(d.mesas) ? d.mesas.slice(0, 6) : [],
     opcion: String(d.opcion ?? '').slice(0, 40), campana: limpiarCampana(d.campana),
   })
-  if (!r) return { ok: false, error: 'No pudimos guardar tu solicitud. Probá de nuevo.' }
+  if (!r) return { ok: false, error: conCodigo('No pudimos guardar tu solicitud. Probá de nuevo.', 4001) }
   if (r.ok !== true) {
     if (r.error === 'horario_no_disponible') return { ok: false, error: r.motivo === 'completo' ? 'Ese horario se completó. Elegí otro.' : r.motivo === 'corte' ? 'Ese turno ya cerró las reservas. Podés acercarte igual: sujeto a disponibilidad, por orden de llegada.' : MENSAJES.horario_no_disponible }
     if (r.error === 'mesa_no_apta') return { ok: false, error: `Las mesas elegidas son para ${r.minimo}–${r.maximo} personas.` }
-    return { ok: false, error: MENSAJES[String(r.error)] ?? 'No pudimos registrar tu reserva. Probá de nuevo.' }
+    const conocido = MENSAJES[String(r.error)]
+    if (conocido) return { ok: false, error: conocido }
+    console.error(`[reservas-web] crear_solicitud_web devolvió un error sin mensaje propio: ${String(r.error)}`)
+    return { ok: false, error: conCodigo('No pudimos registrar tu reserva. Probá de nuevo.', 4002) }
   }
   return { ok: true, directo: r.directo === true, numero: r.numero == null ? null : Number(r.numero), codigo: String(r.codigo ?? ''), whatsapp: String(r.whatsapp ?? ''), sede: (r.sede as string | null) ?? null, mesas: (r.mesas as string | null) ?? null, fecha: String(r.fecha), hora: String(r.hora), personas: Number(r.personas), ubicacion: (r.ubicacion as string | null) ?? null, mensaje: (r.mensaje as string | null) ?? null }
 }

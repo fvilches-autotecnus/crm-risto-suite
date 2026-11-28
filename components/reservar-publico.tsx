@@ -22,6 +22,7 @@ import type { ShowWeb } from '@/lib/shows'
 import type { Marca } from '@/lib/marca'
 import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
+import { conCodigo, type CodigoError } from '@/lib/codigos-error'
 import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
 
 type Cfg = Props['cfg']
@@ -41,6 +42,8 @@ const MOTIVO: Record<string, string> = { completo: 'Completo', pasado: 'Ya pasó
 /** Tiempo máximo de espera del envío de la reserva antes de avisar al cliente que no se pudo guardar. */
 const TIEMPO_MAX_ENVIO_MS = 20000
 const ORIGEN_CRM = 'https://crm.ristosuite.app'
+/** Tiempo máximo de espera de la lista de horarios y del plano de mesas. */
+const TIEMPO_MAX_CONSULTA_MS = 15000
 /** Pausa entre mostrar la pantalla final y abrir WhatsApp automáticamente. */
 const ESPERA_ANTES_DE_WHATSAPP_MS = 900
 
@@ -48,20 +51,28 @@ const ESPERA_ANTES_DE_WHATSAPP_MS = 900
  * Manda la solicitud por fetch, que se puede cortar a los 20 s: una acción del servidor colgada no se puede cancelar y los reintentos quedarían en cola detrás de ella.
  * En el dominio corto (reservas.ristosuite.app) solo se reenvía la página, así que el envío va directo al CRM. Si el fetch falla por otro motivo, prueba con la acción del servidor.
  */
-async function enviarSolicitud(slug: string, datos: DatosReservaWeb): Promise<ResultadoReserva | 'tiempo' | 'fallo'> {
+async function enviarSolicitud(slug: string, datos: DatosReservaWeb): Promise<ResultadoReserva | { tecnico: CodigoError }> {
   const propio = /^(localhost|127\.0\.0\.1|crm\.ristosuite\.app)$|\.vercel\.app$/.test(window.location.hostname)
   const corte = new AbortController()
   const temporizador = setTimeout(() => corte.abort(), TIEMPO_MAX_ENVIO_MS)
+  let motivo: CodigoError = 1002   // causa del primer intento, por si el de respaldo tampoco funciona
   try {
     const resp = await fetch(`${propio ? '' : ORIGEN_CRM}/reservar/${slug}/enviar`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(datos), signal: corte.signal })
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-    return (await resp.json()) as ResultadoReserva
+    const cuerpo: unknown = await resp.json().catch(() => null)
+    if (cuerpo && typeof cuerpo === 'object' && 'ok' in cuerpo) return cuerpo as ResultadoReserva   // respuesta del sitio (también los errores con su propio código)
+    motivo = resp.ok ? 1004 : 1003
   } catch {
-    if (corte.signal.aborted) return 'tiempo'
+    if (corte.signal.aborted) return { tecnico: 1001 }
   } finally { clearTimeout(temporizador) }
-  let t2: ReturnType<typeof setTimeout> | undefined
-  const espera = new Promise<'tiempo'>((resolver) => { t2 = setTimeout(() => resolver('tiempo'), TIEMPO_MAX_ENVIO_MS) })
-  try { return await Promise.race([crearReservaPublica(slug, datos), espera]) } catch { return 'fallo' } finally { clearTimeout(t2) }
+  const r = await conLimite(crearReservaPublica(slug, datos), TIEMPO_MAX_ENVIO_MS).catch(() => 'tiempo' as const)
+  return r === 'tiempo' ? { tecnico: motivo } : r
+}
+
+/** Espera la respuesta de una llamada al servidor, pero no más de `ms`: si no llega, devuelve 'tiempo'. */
+async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiempo'> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const espera = new Promise<'tiempo'>((resolver) => { t = setTimeout(() => resolver('tiempo'), ms) })
+  try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
 export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
@@ -133,6 +144,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
   const [, start] = useTransition()
   // Estado propio del botón: la transición de React sigue "pendiente" mientras la llamada al servidor no responde, y el botón quedaría bloqueado.
   const [enviando, setEnviando] = useState(false)
+  const [noAbrioWA, setNoAbrioWA] = useState(false)
   const refDatos = useRef<HTMLDivElement>(null)
 
   const elegirSede = (id: string) => { setSedeId(id); setUbicacion(ubicacionesDe(id)[0] ?? ''); setHora(''); setSel([]); setSlots(null); setModo(puedeElegirDe(id) ? null : 'asesor') }
@@ -149,9 +161,10 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
     let vivo = true
     setCargandoSlots(true); setErrorSlots(null)
     const t = setTimeout(async () => {
-      const r = await consultarHorarios(slug, fecha, personas, ubicacion, sedeId, tipo)
+      const r = await conLimite(consultarHorarios(slug, fecha, personas, ubicacion, sedeId, tipo), TIEMPO_MAX_CONSULTA_MS).catch(() => 'fallo' as const)
       if (!vivo) return
       setCargandoSlots(false)
+      if (r === 'tiempo' || r === 'fallo') { setSlots(null); setTurnos([]); setErrorSlots(conCodigo('No pudimos buscar los horarios. Revisá tu conexión y volvé a intentar.', r === 'tiempo' ? 2001 : 2002)); return }
       if (!r.ok) { setSlots(null); setTurnos([]); setErrorSlots(r.error); return }
       setSlots(r.slots); setTurnos(r.turnos)
       setHora((h) => (r.slots.some((s) => s.hora === h && s.disponible) ? h : ''))
@@ -165,9 +178,10 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
     let vivo = true
     setCargandoPlano(true); setErrorPlano(null); setSel([])
     void (async () => {
-      const r = await consultarPlano(slug, fecha, hora, personas, ubicacion, sedeId)
+      const r = await conLimite(consultarPlano(slug, fecha, hora, personas, ubicacion, sedeId), TIEMPO_MAX_CONSULTA_MS).catch(() => 'fallo' as const)
       if (!vivo) return
       setCargandoPlano(false)
+      if (r === 'tiempo' || r === 'fallo') { setPlano(null); setErrorPlano(conCodigo('No pudimos cargar el plano. Podés pedir que un asesor elija tu mesa.', r === 'tiempo' ? 3001 : 3002)); return }
       if (!r.ok) { setPlano(null); setErrorPlano(r.error); return }
       setPlano({ salones: r.salones, mesas: r.mesas }); setSalonId(r.salones[0]?.id ?? '')
     })()
@@ -204,18 +218,27 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
     setEnviando(true)
     start(async () => {
       // Si el envío no responde (mala conexión) o falla, el botón no queda en "Guardando…" para siempre: se avisa y se puede tocar de nuevo con los datos cargados.
-      let r: ResultadoReserva | 'tiempo' | 'fallo'
+      let r: ResultadoReserva | { tecnico: CodigoError }
       try {
         r = await enviarSolicitud(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
       } finally { setEnviando(false) }
-      if (r === 'tiempo' || r === 'fallo') { setError('No pudimos guardar tu reserva. Revisá tu conexión y tocá de nuevo el botón.'); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+      if ('tecnico' in r) { setError(conCodigo('No pudimos guardar tu reserva. Revisá tu conexión y tocá de nuevo el botón.', r.tecnico)); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
       if (r.ok) {
         // Primero se dibuja la pantalla "Último paso" (con el botón Enviar por WhatsApp) y recién después se abre WhatsApp: si el celular cambia de app antes de dibujarla,
         // el cliente vuelve y encuentra el formulario congelado en "Guardando…". Además, un toque directo en el botón es lo que abre la app de forma más confiable en iPhone.
         const destino = r.directo ? null : urlWA(r)
         flushSync(() => setResultado(r))
         window.scrollTo({ top: 0 })
-        if (destino) setTimeout(() => { window.location.href = destino }, ESPERA_ANTES_DE_WHATSAPP_MS)
+        if (destino) {
+          // Si 4 s después de intentar abrir WhatsApp la página sigue a la vista (nunca se ocultó), se avisa con un código.
+          let salio = false
+          const alOcultar = () => { if (document.visibilityState === 'hidden') salio = true }
+          document.addEventListener('visibilitychange', alOcultar); window.addEventListener('pagehide', () => { salio = true }, { once: true })
+          setTimeout(() => {
+            window.location.href = destino
+            setTimeout(() => { document.removeEventListener('visibilitychange', alOcultar); if (!salio) setNoAbrioWA(true) }, 4000)
+          }, ESPERA_ANTES_DE_WHATSAPP_MS)
+        }
       } else { setError(r.error); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
     })
   }
@@ -277,6 +300,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
           </div>
           {resultado.mensaje && <p className="whitespace-pre-line text-sm text-rs-muted">{resultado.mensaje}</p>}
           <a href={urlWA(resultado)} className="btn btn-primary h-12 w-full text-base"><MessageCircle size={18} />Enviar por WhatsApp</a>
+          {noAbrioWA && <p role="alert" className="rounded-md border border-rs-danger/40 bg-rs-danger/10 px-3 py-2 text-sm text-rs-danger">{tr(conCodigo('WhatsApp no se abrió solo. Tocá el botón "Enviar por WhatsApp".', 5001))}</p>}
           <p className="text-xs text-rs-muted">{tr('Si WhatsApp no se abrió, tocá el botón. La solicitud espera 48 horas. Después de que escribas, un asesor te confirma la reserva.')}</p>
           <button type="button" onClick={() => { setResultado(null); setHora(''); setSel([]); setForm({ nombre: '', apellido: '', telefono: '', cumple_dia: '', cumple_mes: '', cumple_anio: '', observaciones: '', web: '' }); setModo(puedeElegir ? null : 'asesor') }} className="btn w-full">Hacer otra reserva</button>
           <PieRisto logo={logoRisto} />

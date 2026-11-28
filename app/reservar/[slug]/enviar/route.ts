@@ -1,4 +1,5 @@
 import { crearReservaPublica, type DatosReservaWeb } from '../actions'
+import { conCodigo } from '@/lib/codigos-error'
 
 // Envío de la solicitud de reserva por fetch (el sitio lo corta a los 20 s si no responde). Hace lo mismo que la acción `crearReservaPublica`.
 // Responde con CORS abierto porque el sitio también se sirve desde reservas.ristosuite.app (dominio corto), que solo reenvía la página y no esta ruta.
@@ -23,6 +24,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     return Response.json({ ok: false, error: 'Datos no válidos' }, { status: 400, headers: CORS })
   }
   if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return Response.json({ ok: false, error: 'Datos no válidos' }, { status: 400, headers: CORS })
-  const r = await crearReservaPublica(slug, datos as DatosReservaWeb)
-  return Response.json(r, { headers: CORS })
+  try {
+    const r = await crearReservaPublica(slug, datos as DatosReservaWeb)
+    return Response.json(r, { headers: CORS })
+  } catch (e) {
+    console.error('[reservas-web] /enviar:', e instanceof Error ? e.message : e)
+    return Response.json({ ok: false, error: conCodigo('No pudimos guardar tu solicitud. Probá de nuevo.', 4003) }, { status: 500, headers: CORS })
+  }
 }
