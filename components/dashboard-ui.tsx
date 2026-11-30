@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { Barra, Contador } from '@/components/ui'
 
 export function Tile({ valor, etiqueta, sub, color, subColor, i = 0 }: { valor: number; etiqueta: string; sub: string; color: string; subColor?: string; i?: number }) {
@@ -14,7 +16,11 @@ export function Tile({ valor, etiqueta, sub, color, subColor, i = 0 }: { valor: 
 
 export interface FilaAforo { etiqueta: string; detalle: string; turno: string; usado: number; maximo: number }
 
-/** Reglas de aforo del día con su ocupación, agrupadas por turno (franja horaria) y separadas por ubicación dentro de cada turno. La barra cambia de color al acercarse al tope. */
+const CLAVE_AFORO_CONTRAIDO = 'rs:aforo-dia-contraido'
+/** Con tantas filas o más, el cuadro arranca contraído (con muchas sedes la lista se hace muy larga); la última elección de cada persona se recuerda. */
+const FILAS_PARA_ARRANCAR_CONTRAIDO = 14
+
+/** Reglas de aforo del día con su ocupación, agrupadas por turno (franja horaria) y separadas por ubicación dentro de cada turno. La barra cambia de color al acercarse al tope. Se puede contraer: cerrado muestra un resumen. */
 export function AforoLista({ filas, alerta = 90 }: { filas: FilaAforo[]; alerta?: number }) {
   // las filas llegan ordenadas por turno: se juntan las consecutivas del mismo turno
   const turnos: { turno: string; filas: FilaAforo[] }[] = []
@@ -23,10 +29,21 @@ export function AforoLista({ filas, alerta = 90 }: { filas: FilaAforo[]; alerta?
     if (ultimo && ultimo.turno === f.turno) ultimo.filas.push(f)
     else turnos.push({ turno: f.turno, filas: [f] })
   }
+  const [abierto, setAbierto] = useState(filas.length < FILAS_PARA_ARRANCAR_CONTRAIDO)
+  useEffect(() => { try { const g = localStorage.getItem(CLAVE_AFORO_CONTRAIDO); if (g === '1') setAbierto(false); else if (g === '0') setAbierto(true) } catch { /* sin almacenamiento: queda el valor por defecto */ } }, [])
+  const alternar = () => setAbierto((a) => { const n = !a; try { localStorage.setItem(CLAVE_AFORO_CONTRAIDO, n ? '0' : '1') } catch { /* sin almacenamiento */ } return n })
+  const enAlerta = filas.filter((f) => Math.round((f.usado / f.maximo) * 100) >= alerta).length
   return (
     <div className="reveal card p-5" style={{ ['--i' as string]: 4 }}>
-      <span className="card-title">Aforo del día</span>
-      <div className="mt-4 space-y-6">
+      <button type="button" onClick={alternar} aria-expanded={abierto} aria-controls="aforo-dia-detalle" className="flex w-full items-center justify-between gap-3 text-left">
+        <span className="card-title">Aforo del día</span>
+        <span className="flex items-center gap-2 text-xs text-rs-muted">
+          {!abierto && <span className="tabular-nums">{filas.length} {filas.length === 1 ? 'ubicación' : 'ubicaciones'}{enAlerta > 0 && <span className="font-semibold text-rs-warn"> · {enAlerta} en alerta</span>}</span>}
+          <ChevronDown size={16} className={'transition-transform ' + (abierto ? 'rotate-180' : '')} aria-hidden />
+          <span className="sr-only">{abierto ? 'Contraer' : 'Expandir'}</span>
+        </span>
+      </button>
+      <div id="aforo-dia-detalle" hidden={!abierto} className="mt-4 space-y-6">
         {turnos.map((t) => (
           <section key={t.turno}>
             <h3 className="mb-3 border-b border-rs-border pb-1.5 text-sm font-semibold tabular-nums">{t.turno}</h3>
