@@ -28,7 +28,7 @@ import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReser
 type Cfg = Props['cfg']
 interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }
 interface Props {
-  slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
+  slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
   cfg: CfgSitio; hoy: string; whatsapp: string
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
   variante?: Variante
@@ -75,7 +75,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
+export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -145,9 +145,18 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
   // Estado propio del botón: la transición de React sigue "pendiente" mientras la llamada al servidor no responde, y el botón quedaría bloqueado.
   const [enviando, setEnviando] = useState(false)
   const [noAbrioWA, setNoAbrioWA] = useState(false)
+  const [redirigiendo, setRedirigiendo] = useState('')   // nombre de la sede cuyo sitio propio se está abriendo
   const refDatos = useRef<HTMLDivElement>(null)
 
-  const elegirSede = (id: string) => { setSedeId(id); setUbicacion(ubicacionesDe(id)[0] ?? ''); setHora(''); setSel([]); setSlots(null); setModo(puedeElegirDe(id) ? null : 'asesor') }
+  const elegirSede = (id: string) => {
+    // Una sede con sitio propio (otra marca, otro WhatsApp): el cliente pasa a ese sitio. Solo cuando este sitio ofrece varias sedes (en el de una sola sede nunca se redirige: sería un bucle).
+    const destino = sedes.length > 1 ? redirecciones[id] : undefined
+    if (destino) {
+      setRedirigiendo(sedes.find((s) => s.id === id)?.nombre ?? '')
+      const url = new URL(destino); if (campana && !url.searchParams.has('c')) url.searchParams.set('c', campana)
+      window.location.assign(url.toString()); return
+    }
+    setSedeId(id); setUbicacion(ubicacionesDe(id)[0] ?? ''); setHora(''); setSel([]); setSlots(null); setModo(puedeElegirDe(id) ? null : 'asesor') }
   // enlace directo a una sede: /reservar/<negocio>?sede=<nombre de la sede>
   useEffect(() => {
     if (!conSedes || sedeId) return
@@ -331,6 +340,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
                 </button>
               ))}
             </div>
+            {redirigiendo && <p role="status" className="rounded-md bg-rs-raised/60 px-3 py-2 text-sm text-rs-muted">{tr(`Te llevamos al sitio de reservas de ${redirigiendo}…`)}</p>}
             {sede?.maps_url && <a href={sede.maps_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-rs-lime hover:underline"><MapPin size={12} />Ver {sede.nombre} en el mapa</a>}
             {sede?.mensaje && <p className="whitespace-pre-line rounded-md bg-rs-raised/60 px-3 py-2 text-sm text-rs-muted">{sede.mensaje}</p>}
           </section>

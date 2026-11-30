@@ -94,12 +94,22 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
     const catSede = catalogo.map((t) => { const o = ovT[t.clave]; return o ? { ...t, activo: o.activo === false ? false : t.activo, modo: o.modo ?? t.modo, dias_semana: o.dias_semana ?? t.dias_semana, fechas: o.fechas ?? t.fechas } : t })
     if (Object.keys(cfgPropia).length > 0 || 'tipos' in w || Object.keys(ovT).length > 0) porSede[c.sucursal_id] = { cfg: cfgPropia, tipos: armarTipos('tipos' in w ? (w.tipos as string[]) : (cfg.tipos as string[] | null), catSede) }
   }
+  // Sedes con sitio propio (config de la sede: `redirigir_a`): solo dominios nuestros, y solo cuando este sitio ofrece varias sedes
+  const HOSTS_REDIRECCION = new Set(['reservas.ristosuite.app', 'crm.ristosuite.app'])
+  const redirecciones: Record<string, string> = {}
+  if (tieneSedes && sedes.length > 1) {
+    for (const c of (cfgSedes ?? []) as { sucursal_id: string; web: Record<string, unknown> | null }[]) {
+      const destino = c.web?.redirigir_a
+      if (typeof destino !== 'string' || !sedes.some((s) => s.id === c.sucursal_id)) continue
+      try { const u = new URL(destino); if (u.protocol === 'https:' && HOSTS_REDIRECCION.has(u.host)) redirecciones[c.sucursal_id] = u.toString() } catch { /* dirección inválida: se ignora */ }
+    }
+  }
   const marca = sitio.marca
   const vars = variablesMarca(marca)
   return (
     <div style={marca.fuente === 'rubik' ? { fontFamily: rubik.style.fontFamily } : undefined}>
     {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
-    <ReservarPublico slug={slugNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}}
+    <ReservarPublico slug={slugNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} redirecciones={redirecciones} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}}
       cfg={cfgSitio(cfg)}
       hoy={hoyEn(negocio.zona_horaria as string)} whatsapp={String(negocio.whatsapp_nro ?? '')} variante={varianteDe(negocio.zona_horaria as string)} />
     </div>
