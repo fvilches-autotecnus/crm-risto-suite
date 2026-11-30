@@ -28,7 +28,7 @@ import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReser
 type Cfg = Props['cfg']
 interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }
 interface Props {
-  slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
+  slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; /** Solo en un sitio de una sede: las otras sedes del grupo y su sitio (el paso 1 las ofrece, con la sede actual ya elegida). */ hermanas?: { nombre: string; url: string; direccion?: string }[]; /** Paso "¿En qué sede?" en versión discreta (en vez de tarjetas). */ selectorSutil?: boolean; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
   cfg: CfgSitio; hoy: string; whatsapp: string
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
   variante?: Variante
@@ -75,7 +75,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
+export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -84,6 +84,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
   const [sedeId, setSedeId] = useState(sedes.length === 1 ? sedes[0].id : '')
   const sede = sedes.find((s) => s.id === sedeId) ?? null
   const listo = !conSedes || !!sede
+  const conPasoSede = (conSedes && sedes.length > 1) || (sedes.length === 1 && hermanas.length > 0)   // hay un paso "¿En qué sede?" antes de "¿Cuándo y cuántos?"
   // lo propio de la sede elegida (reglas, textos, tipos de reserva) pisa lo del negocio
   const cfg = useMemo<Cfg>(() => ({ ...cfgBase, ...(conSedes ? porSede[sedeId]?.cfg ?? {} : {}) }), [cfgBase, porSede, conSedes, sedeId])
   const tiposTodos = (conSedes ? porSede[sedeId]?.tipos : undefined) ?? tiposBase
@@ -327,7 +328,11 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
         {cfg.mensaje && !sede?.mensaje && <p className="whitespace-pre-line rounded-md bg-rs-raised/60 px-3 py-2 text-sm text-rs-muted">{cfg.mensaje}</p>}
 
         {/* 0. sede */}
-        {conSedes && sedes.length > 1 && (
+        {conSedes && sedes.length > 1 && selectorSutil && (
+          <SelectorSedeSutil titulo="1 · ¿En qué sede?" aviso={redirigiendo ? tr(`Te llevamos al sitio de reservas de ${redirigiendo}…`) : ''}
+            items={sedes.map((x) => ({ key: x.id, nombre: x.nombre, activa: sedeId === x.id, onClick: () => elegirSede(x.id), direccion: x.direccion, maps_url: x.maps_url, mensaje: x.mensaje, nota: x.elegir_mesa && x.tiene_plano ? tr('Podés elegir tu mesa en el plano') : null }))} />
+        )}
+        {conSedes && sedes.length > 1 && !selectorSutil && (
           <section className="card space-y-3 p-4">
             <h2 className="font-bold">1 · ¿En qué sede?</h2>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -346,10 +351,17 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
           </section>
         )}
 
+        {/* 0. sede (sitio de UNA sola sede con sedes hermanas): el mismo paso 1, con la sede de este sitio ya elegida; las otras llevan a su sitio */}
+        {sedes.length === 1 && hermanas.length > 0 && (
+          <SelectorSedeSutil titulo="1 · ¿En qué sede?"
+            items={[...hermanas.map((h) => { const url = new URL(h.url); if (campana && !url.searchParams.has('c')) url.searchParams.set('c', campana); return { key: h.nombre, nombre: h.nombre, activa: false, href: url.toString(), direccion: h.direccion } }),
+              { key: sedes[0].id, nombre: sedes[0].nombre, activa: true, fija: true, direccion: sedes[0].direccion, maps_url: sedes[0].maps_url, mensaje: sedes[0].mensaje, nota: sedes[0].elegir_mesa && sedes[0].tiene_plano ? tr('Podés elegir tu mesa en el plano') : null }]} />
+        )}
+
         {/* 1. cuándo y cuántos */}
         {listo && (
         <section className="card space-y-4 p-4">
-          <h2 className="font-bold">{conSedes && sedes.length > 1 ? 2 : 1} · ¿Cuándo y cuántos?</h2>
+          <h2 className="font-bold">{conPasoSede ? 2 : 1} · ¿Cuándo y cuántos?</h2>
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label" htmlFor="rw_fecha">Día</label><FechaInput id="rw_fecha" value={fecha} min={hoy} max={sumarDias(hoy, cfg.dias_adelante)} deshabilitado={(d) => diasCerrados.has(d)} onChange={(v) => v && setFecha(v)} /></div>
             <div>
@@ -415,7 +427,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
         {/* 2. mesa */}
         {listo && hora && !cualquiera && (
           <section className="card space-y-3 p-4">
-            <h2 className="font-bold">{conSedes && sedes.length > 1 ? 3 : 2} · Tu mesa</h2>
+            <h2 className="font-bold">{conPasoSede ? 3 : 2} · Tu mesa</h2>
             {puedeElegir && (
               <div className="grid gap-2 sm:grid-cols-2">
                 <button type="button" onClick={() => setModo('elegir')} aria-pressed={modo === 'elegir'} className={'rounded-rs-lg border p-3 text-left transition ' + (modo === 'elegir' ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}><span className="block font-semibold">Elegir mi mesa</span><span className="text-xs text-rs-muted">La ves en el plano del salón</span></button>
@@ -448,7 +460,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
         {/* 3. datos */}
         {listo && listoParaDatos && (
           <section ref={refDatos} className="card p-4">
-            <h2 className="mb-3 font-bold">{(cualquiera ? 2 : 3) + (conSedes && sedes.length > 1 ? 1 : 0)} · Tus datos</h2>
+            <h2 className="mb-3 font-bold">{(cualquiera ? 2 : 3) + (conPasoSede ? 1 : 0)} · Tus datos</h2>
             <form onSubmit={enviar} className="space-y-3">
               {error && <p role="alert" className="rounded-md border border-rs-danger/40 bg-rs-danger/10 px-3 py-2 text-sm text-rs-danger">{tr(error)}</p>}
               <div className="grid grid-cols-2 gap-3">
@@ -475,7 +487,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
               )}
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {hora} · {personas} personas{sede && sedes.length > 1 ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
+              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {hora} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
               <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
               <p className="text-center text-xs text-rs-muted">{sinWA ? 'Tu reserva queda registrada y sujeta a confirmación del local.' : tr('No te pedimos el teléfono: usamos el de tu WhatsApp. La reserva se registra cuando nos mandás el mensaje.')}</p>
             </form>
@@ -571,5 +583,33 @@ export function PlanoWeb({ salon, mesas, sel, onTocar }: { salon: SalonWeb; mesa
     </PlanoZoom>
     </div>
     </div>
+  )
+}
+
+type ItemSede = { key: string; nombre: string; activa: boolean; fija?: boolean; href?: string; onClick?: () => void; direccion?: string | null; maps_url?: string | null; mensaje?: string | null; nota?: string | null }
+/** Paso "¿En qué sede?" en versión discreta y elegante, dentro de una tarjeta como los demás pasos: una fila de botones parejos con las sedes en mayúsculas espaciadas (la elegida, con borde y fondo de acento) y, debajo, su dirección y el mapa. Sin bordes ni cajas. */
+function SelectorSedeSutil({ titulo, items, aviso }: { titulo: string; items: ItemSede[]; aviso?: string }) {
+  const activa = items.find((i) => i.activa)
+  const clase = (a: boolean) => 'flex items-center justify-center whitespace-nowrap rounded-rs border px-1 py-2.5 text-center text-[11px] uppercase tracking-[0.07em] transition ' + (a ? 'border-rs-lime/70 bg-rs-lime/10 font-semibold text-rs-lime' : 'border-rs-control text-rs-muted hover:border-rs-lime/40 hover:bg-rs-raised/40 hover:text-rs-text')
+  return (
+    <section className="card space-y-3 p-4">
+      <h2 className="font-bold">{titulo}</h2>
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(5.75rem, 1fr))' }}>
+        {items.map((i) => i.href
+          ? <a key={i.key} href={i.href} className={clase(false)}>{i.nombre}</a>
+          : i.fija
+            ? <span key={i.key} aria-current="true" className={clase(true)}>{i.nombre}</span>
+            : <button key={i.key} type="button" onClick={i.onClick} aria-pressed={i.activa} className={clase(i.activa)}>{i.nombre}</button>)}
+      </div>
+      {activa && (activa.direccion || activa.maps_url) && (
+        <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-rs-muted">
+          <MapPin size={12} className="shrink-0" />{activa.direccion}
+          {activa.maps_url && <a href={activa.maps_url} target="_blank" rel="noopener noreferrer" className="text-rs-lime underline-offset-2 hover:underline">{activa.direccion ? '· ' : ''}Ver en el mapa</a>}
+        </p>
+      )}
+      {activa?.nota && <p className="text-[11px] font-semibold text-rs-ok">{activa.nota}</p>}
+      {aviso && <p role="status" className="text-xs text-rs-muted">{aviso}</p>}
+      {activa?.mensaje && <p className="whitespace-pre-line text-xs italic text-rs-muted">{activa.mensaje}</p>}
+    </section>
   )
 }
