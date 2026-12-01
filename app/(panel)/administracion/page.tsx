@@ -6,6 +6,8 @@ import { getContexto } from '@/lib/context'
 import GestionNegocios, { type NegocioAdmin } from '@/components/negocios-ui'
 import OrdenSelect from '@/components/orden-select'
 import GestionUsuarios from '@/components/usuarios-ui'
+import SemaforoIntegraciones from '@/components/semaforo-ui'
+import { cargarSemaforo } from '@/lib/semaforo-integraciones'
 import type { UsuarioUI } from '@/lib/roles'
 
 const ORDEN_NEGOCIOS = ambos('alta', 'nombre', 'usuarios', 'sedes', 'estado')
@@ -27,7 +29,9 @@ export default async function Administracion({ searchParams }: { searchParams: P
   const ctx = await getContexto()
   if (!ctx.esSuperadmin) redirect('/')
   const { tab, orden: ordenParam } = await searchParams
-  const activa = tab === 'usuarios' ? 'usuarios' : 'negocios'
+  const activa = tab === 'usuarios' ? 'usuarios' : tab === 'integraciones' ? 'integraciones' : 'negocios'
+  // el semáforo se arma solo si se abre esa pestaña (son varias consultas por negocio); cargarSemaforo vuelve a exigir superadmin
+  const semaforo = activa === 'integraciones' ? await cargarSemaforo(ctx) : []
   // la columna 'accesos' / 'usuarios' / 'sedes' se ordena acá (son totales armados abajo); el resto lo ordena la base
   const orden = leerOrden(ordenParam, activa === 'usuarios' ? ORDEN_USUARIOS : ORDEN_NEGOCIOS, 'alta_desc')
   const desc = orden.endsWith('_desc')
@@ -69,8 +73,10 @@ export default async function Administracion({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">{tabBtn('negocios', 'Negocios')}{tabBtn('usuarios', 'Usuarios')}<div className="ml-auto"><OrdenSelect opciones={activa === 'usuarios' ? OPCIONES_USUARIOS : OPCIONES_NEGOCIOS} /></div></div>
-      {activa === 'negocios' ? (
+      <div className="flex flex-wrap items-center gap-2">{tabBtn('negocios', 'Negocios')}{tabBtn('usuarios', 'Usuarios')}{tabBtn('integraciones', 'Integraciones')}{activa !== 'integraciones' && <div className="ml-auto"><OrdenSelect opciones={activa === 'usuarios' ? OPCIONES_USUARIOS : OPCIONES_NEGOCIOS} /></div>}</div>
+      {activa === 'integraciones' ? (
+        <SemaforoIntegraciones filas={semaforo} />
+      ) : activa === 'negocios' ? (
         <GestionNegocios negocios={listaNegocios} orden={ordenTabla} />
       ) : (
         <GestionUsuarios
