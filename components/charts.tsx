@@ -161,7 +161,7 @@ export function GraficoLinea({ puntos, unidad = 'reservas', tendencia = false, f
             <text x={m.l - 8} y={py(v) + 4} textAnchor="end" fontSize={11} fill={TEXTO_SUAVE}>{compacto(v)}</text>
           </g>
         ))}
-        {puntos.map((p, i) => i % pasoX === 0 || i === n - 1 ? <text key={p.x} x={px(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} fontSize={11} fill={TEXTO_SUAVE}>{p.etiqueta}</text> : null)}
+        {puntos.map((p, i) => (i % pasoX === 0 && n - 1 - i >= pasoX * 0.6) || i === n - 1 ? <text key={p.x} x={px(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} fontSize={11} fill={TEXTO_SUAVE}>{p.etiqueta}</text> : null)}
         {area && <path d={area} fill={`url(#${idGrad})`} />}
         {recta && <line x1={px(0)} x2={px(n - 1)} y1={py(recta.y0)} y2={py(recta.y1)} stroke={TEXTO} strokeOpacity={0.45} strokeWidth={1.5} strokeLinecap="round" />}
         <path d={trazo} fill="none" stroke={LIMA} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="draw" />
@@ -216,6 +216,128 @@ export function GraficoColumnas({ datos, unidad = 'reservas', titulo = 'Reservas
         })}
       </svg>
       {hover !== null && <Tooltip x={m.l + banda * hover + banda / 2} y={m.t + ih - (datos[hover].valor / tope) * ih} ancho={W} titulo={datos[hover].etiqueta} valor={`${fmt(datos[hover].valor)} ${unidad}`} />}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Reservas y personas en el MISMO gráfico. Las dos son cantidades (se cuentan igual), así que comparten una sola escala:
+// no es un gráfico de dos ejes. Personas en lima, reservas en lavanda; leyenda arriba y tooltip con los dos valores.
+// ---------------------------------------------------------------------------
+const LAVANDA = '#a5b4fc'
+
+function Leyenda({ items }: { items: { color: string; nombre: string; linea?: boolean }[] }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-rs-muted">
+      {items.map((it) => (
+        <span key={it.nombre} className="inline-flex items-center gap-2">
+          {it.linea ? <span className="h-0.5 w-4 rounded" style={{ background: it.color }} /> : <span className="h-2.5 w-2.5 rounded-sm" style={{ background: it.color }} />}
+          {it.nombre}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function TooltipDoble({ x, y, ancho, titulo, filas }: { x: number; y: number; ancho: number; titulo: string; filas: { color: string; texto: string }[] }) {
+  const izquierda = x > ancho * 0.65
+  const abajo = y < 90
+  return (
+    <div role="tooltip" className={'pointer-events-none absolute z-10 whitespace-nowrap rounded-rs border border-rs-control bg-rs-header/95 px-2.5 py-1.5 text-xs shadow-lg shadow-black/50 backdrop-blur ' + (abajo ? '' : '-translate-y-full')} style={{ left: izquierda ? undefined : x + 10, right: izquierda ? ancho - x + 10 : undefined, top: abajo ? y + 14 : y - 6 }}>
+      <div style={{ color: TEXTO_SUAVE }}>{titulo}</div>
+      {filas.map((f) => <div key={f.texto} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: f.color }} /><span className="text-sm font-semibold" style={{ color: TEXTO }}>{f.texto}</span></div>)}
+    </div>
+  )
+}
+
+export function GraficoLineaDoble({ reservas, personas }: { reservas: PuntoLinea[]; personas: PuntoLinea[] }) {
+  const [ref, W] = useAncho<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const H = 240, m = { l: 36, r: 16, t: 28, b: 28 }
+  const n = personas.length
+  const max = Math.max(...personas.map((p) => p.valor), ...reservas.map((p) => p.valor), 0)
+  const { tope, marcas } = ejeY(max)
+  const iw = W - m.l - m.r, ih = H - m.t - m.b
+  const px = (i: number) => m.l + (n <= 1 ? iw / 2 : (i / (n - 1)) * iw)
+  const py = (v: number) => m.t + ih - (v / tope) * ih
+  const trazoP = curva(personas.map((p, i) => ({ x: px(i), y: py(p.valor) })))
+  const trazoR = curva(reservas.map((p, i) => ({ x: px(i), y: py(p.valor) })))
+  const pasoX = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 64))))
+  const marcadores = n <= 16
+  const buscar = (clientX: number, el: SVGElement) => {
+    const r = el.getBoundingClientRect()
+    const rel = ((clientX - r.left) / r.width) * W
+    return Math.min(n - 1, Math.max(0, Math.round(((rel - m.l) / iw) * (n - 1))))
+  }
+  const totP = personas.reduce((s, p) => s + p.valor, 0), totR = reservas.reduce((s, p) => s + p.valor, 0)
+  return (
+    <div ref={ref} className="relative w-full min-w-0 overflow-hidden" onPointerLeave={() => setHover(null)}>
+      <Leyenda items={[{ color: LIMA, nombre: 'Personas', linea: true }, { color: LAVANDA, nombre: 'Reservas', linea: true }]} />
+      <svg width={W} height={H} role="img" aria-label={`Evolución: ${totP} personas en ${totR} reservas, en ${n} puntos`} tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'ArrowRight') setHover(Math.min(n - 1, (hover ?? -1) + 1)); if (e.key === 'ArrowLeft') setHover(Math.max(0, (hover ?? n) - 1)) }}
+        onBlur={() => setHover(null)} className="block overflow-visible outline-none focus-visible:ring-2 focus-visible:ring-rs-lime/40">
+        {marcas.map((v) => (
+          <g key={v}>
+            <line x1={m.l} x2={W - m.r} y1={py(v)} y2={py(v)} stroke={GRILLA} strokeWidth={1} />
+            <text x={m.l - 8} y={py(v) + 4} textAnchor="end" fontSize={11} fill={TEXTO_SUAVE}>{compacto(v)}</text>
+          </g>
+        ))}
+        {personas.map((p, i) => (i % pasoX === 0 && n - 1 - i >= pasoX * 0.6) || i === n - 1 ? <text key={p.x} x={px(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} fontSize={11} fill={TEXTO_SUAVE}>{p.etiqueta}</text> : null)}
+        <path d={trazoP} fill="none" stroke={LIMA} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="draw" />
+        <path d={trazoR} fill="none" stroke={LAVANDA} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="draw" />
+        {marcadores && personas.map((p, i) => <circle key={'p' + p.x} cx={px(i)} cy={py(p.valor)} r={4} fill={LIMA} stroke={SUPERFICIE} strokeWidth={2} opacity={hover === null || hover === i ? 1 : 0.55} />)}
+        {marcadores && reservas.map((p, i) => <circle key={'r' + p.x} cx={px(i)} cy={py(p.valor)} r={4} fill={LAVANDA} stroke={SUPERFICIE} strokeWidth={2} opacity={hover === null || hover === i ? 1 : 0.55} />)}
+        {hover !== null && (
+          <>
+            <line x1={px(hover)} x2={px(hover)} y1={m.t} y2={m.t + ih} stroke={TEXTO_SUAVE} strokeWidth={1} />
+            <circle cx={px(hover)} cy={py(personas[hover].valor)} r={5} fill={LIMA} stroke={SUPERFICIE} strokeWidth={2} />
+            <circle cx={px(hover)} cy={py(reservas[hover].valor)} r={5} fill={LAVANDA} stroke={SUPERFICIE} strokeWidth={2} />
+          </>
+        )}
+        <rect x={m.l} y={0} width={iw} height={H} fill="transparent" onPointerMove={(e) => setHover(buscar(e.clientX, e.currentTarget))} />
+      </svg>
+      {hover !== null && <TooltipDoble x={px(hover)} y={py(Math.max(personas[hover].valor, reservas[hover].valor))} ancho={W} titulo={personas[hover].titulo} filas={[{ color: LIMA, texto: `${personas[hover].valor} personas` }, { color: LAVANDA, texto: `${reservas[hover].valor} reservas` }]} />}
+    </div>
+  )
+}
+
+export function GraficoColumnasDobles({ datos, titulo = 'Reservas y personas por día de la semana' }: { datos: { etiqueta: string; reservas: number; personas: number }[]; titulo?: string }) {
+  const [ref, W] = useAncho<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const H = 220, m = { l: 34, r: 10, t: 22, b: 26 }
+  const max = Math.max(...datos.map((d) => Math.max(d.reservas, d.personas)), 0)
+  const { tope, marcas } = ejeY(max)
+  const iw = W - m.l - m.r, ih = H - m.t - m.b
+  const banda = iw / datos.length, ancho = Math.min(16, banda * 0.32), sep = 2
+  const topP = datos.findIndex((d) => d.personas === max), topR = datos.findIndex((d) => d.reservas === Math.max(...datos.map((x) => x.reservas)))
+  const yv = (v: number) => m.t + ih - (v / tope) * ih
+  return (
+    <div ref={ref} className="relative w-full min-w-0 overflow-hidden" onPointerLeave={() => setHover(null)}>
+      <Leyenda items={[{ color: LIMA, nombre: 'Personas' }, { color: LAVANDA, nombre: 'Reservas' }]} />
+      <svg width={W} height={H} role="img" aria-label={titulo} className="block overflow-visible">
+        {marcas.map((v) => (
+          <g key={v}>
+            <line x1={m.l} x2={W - m.r} y1={yv(v)} y2={yv(v)} stroke={GRILLA} strokeWidth={1} />
+            <text x={m.l - 8} y={yv(v) + 4} textAnchor="end" fontSize={11} fill={TEXTO_SUAVE}>{compacto(v)}</text>
+          </g>
+        ))}
+        {datos.map((d, i) => {
+          const centro = m.l + banda * i + banda / 2
+          const xP = centro - ancho - sep / 2, xR = centro + sep / 2
+          const hP = (d.personas / tope) * ih, hR = (d.reservas / tope) * ih
+          return (
+            <g key={d.etiqueta} tabIndex={0} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onPointerEnter={() => setHover(i)} className="outline-none">
+              <rect x={m.l + banda * i} y={m.t} width={banda} height={ih + 8} fill="transparent" />
+              {d.personas > 0 && <path d={columna(xP, yv(d.personas), ancho, hP)} fill={LIMA} opacity={hover === null || hover === i ? 1 : 0.5} className="grow-y transition-opacity" style={{ animationDelay: `${i * 50}ms` }} />}
+              {d.reservas > 0 && <path d={columna(xR, yv(d.reservas), ancho, hR)} fill={LAVANDA} opacity={hover === null || hover === i ? 1 : 0.5} className="grow-y transition-opacity" style={{ animationDelay: `${i * 50}ms` }} />}
+              {i === topP && d.personas > 0 && <text x={xP + ancho / 2} y={yv(d.personas) - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill={TEXTO}>{d.personas}</text>}
+              {i === topR && d.reservas > 0 && <text x={xR + ancho / 2} y={yv(d.reservas) - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill={TEXTO}>{d.reservas}</text>}
+              <text x={centro} y={H - 6} textAnchor="middle" fontSize={11} fill={TEXTO_SUAVE}>{d.etiqueta}</text>
+            </g>
+          )
+        })}
+      </svg>
+      {hover !== null && <TooltipDoble x={m.l + banda * hover + banda / 2} y={yv(Math.max(datos[hover].personas, datos[hover].reservas))} ancho={W} titulo={datos[hover].etiqueta} filas={[{ color: LIMA, texto: `${datos[hover].personas} personas` }, { color: LAVANDA, texto: `${datos[hover].reservas} reservas` }]} />}
     </div>
   )
 }

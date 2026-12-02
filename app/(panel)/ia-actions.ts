@@ -131,6 +131,8 @@ export async function resumirMetricas(f: { desde: string; hasta: string; seccion
       const nombresSede = new Map(ctx.sedesTodas.map((x) => [x.id, x.nombre]))
       const serie = serieEvolucion(m.porDia, modo).map((p) => ({ etiqueta: p.etiqueta, valor: p.valor }))
       bloques.push([`## RESERVAS`, `Reservas (sin canceladas): ${m.total} (${variacion(m.total, a.total)}). Canceladas: ${m.canceladas} (antes ${a.canceladas}).`,
+        `Personas en esas reservas (sin canceladas): ${m.personas.total} (${variacion(m.personas.total, a.personas.total)}). Ojo: una reserva grande pesa mucho más que una chica, por eso mirá también las personas y no solo la cantidad de reservas.`,
+        `Personas por día de la semana: ${lista(m.personas.porDiaSemana)}`,
         `Promedio de personas por reserva: ${m.promPersonas} (antes ${a.promPersonas}). Horario más reservado: ${m.horarioTop ?? '—'}.`,
         `Evolución ${cadaUno}: ${lista(serie)}`, `Por día de la semana: ${lista(m.porDiaSemana)}`, `Horarios más reservados: ${lista(m.porHorario)}`,
         `Por estado: ${m.porEstado.map((e) => `${labelEstado(e.estado)} ${e.valor}`).join(' · ') || 'sin datos'}`,

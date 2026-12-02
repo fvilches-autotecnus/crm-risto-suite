@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { BarChart3 } from 'lucide-react'
-import { BarraApilada, BarrasHorizontales, GraficoColumnas, GraficoLinea, TarjetaGrafico } from '@/components/charts'
+import { BarraApilada, BarrasHorizontales, GraficoColumnas, GraficoColumnasDobles, GraficoLinea, GraficoLineaDoble, TarjetaGrafico } from '@/components/charts'
 import { Tile } from '@/components/dashboard-ui'
 import PrediccionDemanda from '@/components/prediccion-demanda'
 import ResumenIA from '@/components/resumen-ia'
@@ -20,10 +20,11 @@ import { labelEstado } from '@/lib/reservas'
 const COLOR_ESTADO: Record<string, string> = { nueva: '#a5b4fc', confirmada: '#5ecc6e', pendiente_pago: '#f5b942', revisar_pago: '#ffb86b', cancelada: '#f0706b', no_show: '#7a9050' }
 const DIAS_VALIDOS = [7, 14, 30, 90, 180]
 
+type Medida = 'ambas' | 'reservas' | 'personas'   // qué se grafica en Reservas: las dos cosas juntas, solo reservas o solo personas
 type Ctx = Awaited<ReturnType<typeof getContexto>>
-interface Periodo { ctx: Ctx; dias: number; hoy: string; desde: string; modo: Agrupacion; nombreModo: string; rotulo: string }
+interface Periodo { ctx: Ctx; dias: number; hoy: string; desde: string; modo: Agrupacion; nombreModo: string; rotulo: string; medida: Medida }
 
-export default async function MetricasPage({ searchParams }: { searchParams: Promise<{ dias?: string; agrupar?: string; seccion?: string; desde?: string; hasta?: string }> }) {
+export default async function MetricasPage({ searchParams }: { searchParams: Promise<{ dias?: string; agrupar?: string; seccion?: string; desde?: string; hasta?: string; medida?: string }> }) {
   const ctx = await getContexto()
   if (!ctx.modulosActivos.metricas) redirect('/')
   const { negocio, sede } = ctx
@@ -42,8 +43,10 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
   // Un local puede tener reservas, pedidos o las dos cosas: se muestra lo que usa (con pestañas si usa las dos)
   const hayReservas = ctx.modulosActivos.reservas, hayPedidos = ctx.modulosActivos.pedidos
   const seccion = sp.seccion === 'pedidos' && hayPedidos ? 'pedidos' : sp.seccion === 'reservas' && hayReservas ? 'reservas' : hayReservas ? 'reservas' : 'pedidos'
-  const periodo: Periodo = { ctx, dias, hoy, desde, modo, nombreModo, rotulo }
-  const hrefSeccion = (s: string) => `/metricas?${new URLSearchParams({ seccion: s, ...(rango ? { desde, hasta: hoy } : { dias: String(dias) }), ...(agrupar !== 'auto' ? { agrupar } : {}) }).toString()}`
+  // En reservas se puede ver por cantidad de reservas o por cantidad de personas (50 personas en una reserva no es lo mismo que 10 reservas de 2)
+  const medida: Medida = sp.medida === 'reservas' || sp.medida === 'personas' ? sp.medida : 'ambas'
+  const periodo: Periodo = { ctx, dias, hoy, desde, modo, nombreModo, rotulo, medida }
+  const hrefSeccion = (s: string) => `/metricas?${new URLSearchParams({ seccion: s, ...(rango ? { desde, hasta: hoy } : { dias: String(dias) }), ...(agrupar !== 'auto' ? { agrupar } : {}), ...(s === 'reservas' && medida !== 'ambas' ? { medida } : {}) }).toString()}`
 
   return (
     <div className="space-y-5">
@@ -53,7 +56,7 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
           <p className="text-sm text-rs-muted">{negocio.nombre}{sede ? ` · ${sede.nombre}` : ''} · {fechaCorta(desde)} al {fechaCorta(hoy)}</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <SelectorPeriodo dias={dias} agrupar={agrupar} seccion={seccion} desde={rango ? desde : undefined} hasta={rango ? hoy : undefined} hoy={hoyReal} />
+          <SelectorPeriodo dias={dias} agrupar={agrupar} seccion={seccion} desde={rango ? desde : undefined} hasta={rango ? hoy : undefined} hoy={hoyReal} medida={seccion === 'reservas' ? medida : undefined} />
           {(hayReservas || hayPedidos) && <ResumenIA key={`${seccion}|${desde}|${hoy}`} titulo={`Resumen de ${seccion} con IA`} pista={`Resume las métricas de ${seccion} del período que estás viendo y las compara con el período anterior`} generar={resumirMetricas.bind(null, { desde, hasta: hoy, seccion: seccion as 'reservas' | 'pedidos' })} />}
         </div>
       </div>
@@ -76,10 +79,19 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
 }
 
 async function MetricasDeReservas({ p }: { p: Periodo }) {
-  const { ctx, dias, hoy, desde, modo, nombreModo, rotulo } = p
+  const { ctx, dias, hoy, desde, modo, nombreModo, rotulo, medida } = p
   const { supabase, negocio, sede } = ctx
   const m = await cargarReservas(ctx, desde, hoy)
-  const serie = serieEvolucion(m.porDia, modo)
+  // "Reservas y personas" (por defecto): la evolución y los días más fuertes muestran las dos series en el mismo gráfico.
+  // "Solo personas": todo suma personas. Estado y sede usan una sola medida (reservas, salvo en "Solo personas"). Los horarios son siempre por reservas.
+  const ambas = medida === 'ambas'
+  const verPersonas = medida === 'personas'
+  const g = verPersonas ? m.personas : m
+  const unidad = verPersonas ? 'personas' : 'reservas'
+  const Unidad = verPersonas ? 'Personas' : 'Reservas'
+  const serie = serieEvolucion(g.porDia, modo)
+  const serieP = serieEvolucion(m.personas.porDia, modo)
+  const colSerie = modo === 'dia' ? 'Día' : modo === 'semana' ? 'Semana' : 'Mes'
 
   const { data: top } = m.topRecurrentes.length
     ? await supabase.from('clientes').select('id, nombre, telefono').in('id', m.topRecurrentes.map((t) => t.cliente_id))
@@ -96,34 +108,47 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
   return (
     <>
       <PrediccionDemanda pred={pr.pred} hoy={pr.hoy} puedeMarcar={puedeMarcar} marcasDisponibles={pr.marcasDisponibles} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <Tile i={0} valor={m.total} etiqueta={`Reservas (${dias} días)`} color="text-rs-lav" sub={m.canceladas ? `${m.canceladas} cancelada${m.canceladas > 1 ? 's' : ''} aparte` : 'Sin cancelaciones'} />
-        <div className="reveal card card-hover p-4 sm:p-5" style={{ ['--i' as string]: 1 }}>
+        <Tile i={1} valor={m.personas.total} etiqueta={`Personas (${dias} días)`} color="text-rs-lav" sub={m.personas.sinDato ? `${m.personas.sinDato} reserva${m.personas.sinDato > 1 ? 's' : ''} sin cantidad cargada` : 'Sin contar canceladas'} />
+        <div className="reveal card card-hover p-4 sm:p-5" style={{ ['--i' as string]: 2 }}>
           <div className="text-2xl font-bold tabular-nums text-rs-ok sm:text-3xl">{m.promPersonas.toLocaleString('es-AR')}</div>
           <div className="card-title mt-3">Prom. personas</div><div className="mt-1 text-xs text-rs-muted/80">por reserva</div>
         </div>
-        <div className="reveal card card-hover p-4 sm:p-5" style={{ ['--i' as string]: 2 }}>
+        <div className="reveal card card-hover p-4 sm:p-5" style={{ ['--i' as string]: 3 }}>
           <div className="text-2xl font-bold tabular-nums text-rs-ok sm:text-3xl">{m.horarioTop ?? '—'}</div>
           <div className="card-title mt-3">Horario top</div><div className="mt-1 text-xs text-rs-muted/80">el más reservado</div>
         </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <TarjetaGrafico i={3} titulo={`Evolución ${nombreModo} — ${rotulo}`} vacio={vacio} columnas={[modo === 'dia' ? 'Día' : modo === 'semana' ? 'Semana' : 'Mes', 'Reservas']} filas={serie.map((d) => [d.titulo, d.valor])} ancho>
-          <GraficoLinea puntos={serie} tendencia />
-        </TarjetaGrafico>
-        <TarjetaGrafico i={4} titulo={`Días más fuertes — ${rotulo}`} vacio={vacio} columnas={['Día', 'Reservas']} filas={m.porDiaSemana.map((d) => [d.etiqueta, d.valor])}>
-          <GraficoColumnas datos={m.porDiaSemana} />
-        </TarjetaGrafico>
+        {ambas ? (
+          <TarjetaGrafico i={3} titulo={`Evolución ${nombreModo}: reservas y personas — ${rotulo}`} vacio={vacio} columnas={[colSerie, 'Reservas', 'Personas']} filas={serie.map((d, k) => [d.titulo, d.valor, serieP[k]?.valor ?? 0])} ancho>
+            <GraficoLineaDoble reservas={serie} personas={serieP} />
+          </TarjetaGrafico>
+        ) : (
+          <TarjetaGrafico i={3} titulo={`Evolución ${nombreModo} — ${rotulo}`} vacio={vacio} columnas={[colSerie, Unidad]} filas={serie.map((d) => [d.titulo, d.valor])} ancho>
+            <GraficoLinea puntos={serie} unidad={unidad} tendencia />
+          </TarjetaGrafico>
+        )}
+        {ambas ? (
+          <TarjetaGrafico i={4} titulo={`Días más fuertes: reservas y personas — ${rotulo}`} vacio={vacio} columnas={['Día', 'Reservas', 'Personas']} filas={m.porDiaSemana.map((d, k) => [d.etiqueta, d.valor, m.personas.porDiaSemana[k].valor])}>
+            <GraficoColumnasDobles datos={m.porDiaSemana.map((d, k) => ({ etiqueta: d.etiqueta, reservas: d.valor, personas: m.personas.porDiaSemana[k].valor }))} />
+          </TarjetaGrafico>
+        ) : (
+          <TarjetaGrafico i={4} titulo={`Días más fuertes (${unidad}) — ${rotulo}`} vacio={vacio} columnas={['Día', Unidad]} filas={g.porDiaSemana.map((d) => [d.etiqueta, d.valor])}>
+            <GraficoColumnas datos={g.porDiaSemana} unidad={unidad} titulo={`${Unidad} por día de la semana`} />
+          </TarjetaGrafico>
+        )}
         <TarjetaGrafico i={5} titulo={`Horarios más reservados — ${rotulo}`} vacio={m.porHorario.length === 0} columnas={['Horario', 'Reservas']} filas={m.porHorario.map((d) => [d.etiqueta, d.valor])}>
           <BarrasHorizontales datos={m.porHorario} />
         </TarjetaGrafico>
-        <TarjetaGrafico i={6} titulo={`Reservas por estado — ${rotulo}`} vacio={m.porEstado.length === 0} columnas={['Estado', 'Reservas']} filas={m.porEstado.map((d) => [labelEstado(d.estado), d.valor])}>
-          <BarraApilada datos={m.porEstado.map((d) => ({ etiqueta: labelEstado(d.estado), valor: d.valor, color: COLOR_ESTADO[d.estado] ?? '#7a9050' }))} />
+        <TarjetaGrafico i={6} titulo={`${Unidad} por estado — ${rotulo}`} vacio={g.porEstado.length === 0} columnas={['Estado', Unidad]} filas={g.porEstado.map((d) => [labelEstado(d.estado), d.valor])}>
+          <BarraApilada datos={g.porEstado.map((d) => ({ etiqueta: labelEstado(d.estado), valor: d.valor, color: COLOR_ESTADO[d.estado] ?? '#7a9050' }))} />
         </TarjetaGrafico>
         {verSedes && (
-          <TarjetaGrafico i={7} titulo={`Reservas por sede — ${rotulo}`} vacio={m.porSede.length === 0} columnas={['Sede', 'Reservas']} filas={m.porSede.map((d) => [d.sucursal_id ? nombresSede.get(d.sucursal_id) ?? '—' : 'Sin sede', d.valor])}>
-            <BarrasHorizontales datos={m.porSede.map((d) => ({ etiqueta: d.sucursal_id ? nombresSede.get(d.sucursal_id) ?? '—' : 'Sin sede', valor: d.valor }))} />
+          <TarjetaGrafico i={7} titulo={`${Unidad} por sede — ${rotulo}`} vacio={g.porSede.length === 0} columnas={['Sede', Unidad]} filas={g.porSede.map((d) => [d.sucursal_id ? nombresSede.get(d.sucursal_id) ?? '—' : 'Sin sede', d.valor])}>
+            <BarrasHorizontales datos={g.porSede.map((d) => ({ etiqueta: d.sucursal_id ? nombresSede.get(d.sucursal_id) ?? '—' : 'Sin sede', valor: d.valor }))} unidad={unidad} />
           </TarjetaGrafico>
         )}
       </div>

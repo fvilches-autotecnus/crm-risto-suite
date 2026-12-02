@@ -10,7 +10,18 @@ export interface FilaReserva {
   sucursal_id: string | null
 }
 
+/** Lo mismo que las reservas, pero sumando la cantidad de personas de cada reserva (una reserva de 50 pesa 50, no 1). */
+export interface MetricasPersonas {
+  total: number                       // personas del período, sin contar las de reservas canceladas
+  sinDato: number                     // reservas sin cantidad de personas cargada (cuentan 0)
+  porDia: { fecha: string; valor: number }[]
+  porDiaSemana: { etiqueta: string; valor: number }[]
+  porEstado: { estado: string; valor: number }[]             // incluye canceladas, para ver cuántas personas se cayeron
+  porSede: { sucursal_id: string | null; valor: number }[]
+}
+
 export interface Metricas {
+  personas: MetricasPersonas
   total: number                       // reservas del período, sin contar canceladas
   canceladas: number
   promPersonas: number
@@ -39,19 +50,36 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
   const horas = new Map<string, number>()
   const sedes = new Map<string | null, number>()
   let personas = 0, conPersonas = 0
+  // mismo recorrido, pero sumando personas en vez de reservas
+  const pDiaMap = new Map<string, number>(porDiaMap)
+  const pSemana = new Array(7).fill(0)
+  const pSedes = new Map<string | null, number>()
+  let sinDato = 0
 
   for (const r of validas) {
+    const p = r.cantidad_personas && r.cantidad_personas > 0 ? r.cantidad_personas : 0
+    if (!p) sinDato++
     porDiaMap.set(r.fecha, (porDiaMap.get(r.fecha) ?? 0) + 1)
+    pDiaMap.set(r.fecha, (pDiaMap.get(r.fecha) ?? 0) + p)
     const [y, m, d] = r.fecha.split('-').map(Number)
-    semana[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7]++
+    const dow = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7
+    semana[dow]++
+    pSemana[dow] += p
     if (r.hora) { const h = r.hora.slice(0, 5); horas.set(h, (horas.get(h) ?? 0) + 1) }
     sedes.set(r.sucursal_id, (sedes.get(r.sucursal_id) ?? 0) + 1)
-    if (r.cantidad_personas) { personas += r.cantidad_personas; conPersonas++ }
+    pSedes.set(r.sucursal_id, (pSedes.get(r.sucursal_id) ?? 0) + p)
+    if (p) { personas += p; conPersonas++ }
   }
 
-  const porHorario = [...horas.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([etiqueta, valor]) => ({ etiqueta, valor }))
+  const top6 = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([etiqueta, valor]) => ({ etiqueta, valor }))
+  const porHorario = top6(horas)
   const estados = new Map<string, number>()
-  for (const r of periodo) estados.set(r.estado, (estados.get(r.estado) ?? 0) + 1)
+  const pEstados = new Map<string, number>()
+  for (const r of periodo) {
+    estados.set(r.estado, (estados.get(r.estado) ?? 0) + 1)
+    pEstados.set(r.estado, (pEstados.get(r.estado) ?? 0) + (r.cantidad_personas && r.cantidad_personas > 0 ? r.cantidad_personas : 0))
+  }
+  const ordenar = <K,>(m: Map<K, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])
 
   // Clientes: recurrente = reservó 2 o más veces en el período, o ya había reservado antes del período.
   const porCliente = new Map<string, { n: number; ultima: string }>()
@@ -67,6 +95,14 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
   const nuevos = porCliente.size - recurrentes
 
   return {
+    personas: {
+      total: personas,
+      sinDato,
+      porDia: [...pDiaMap.entries()].map(([fecha, valor]) => ({ fecha, valor })),
+      porDiaSemana: SEMANA.map((etiqueta, i) => ({ etiqueta, valor: pSemana[i] })),
+      porEstado: ordenar(pEstados).map(([estado, valor]) => ({ estado, valor })),
+      porSede: ordenar(pSedes).map(([sucursal_id, valor]) => ({ sucursal_id, valor })),
+    },
     total: validas.length,
     canceladas: estados.get('cancelada') ?? 0,
     promPersonas: conPersonas ? Math.round((personas / conPersonas) * 10) / 10 : 0,
