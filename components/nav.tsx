@@ -3,10 +3,13 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, BarChart3, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, MessageCircleQuestion, MessagesSquare, PauseCircle, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles } from 'lucide-react'
+import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, MessageCircleQuestion, MessagesSquare, PauseCircle, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon } from 'lucide-react'
 
-const TABS = [
-  { href: '/', label: 'Dashboard', icon: LayoutGrid },
+interface Tab { href: string; label: string; icon: LucideIcon; modulo?: string }
+
+// Todas las pantallas; el módulo (si lo tiene) decide si el negocio la ve.
+const TABS: Tab[] = [
+  { href: '/', label: 'Inicio', icon: LayoutGrid },
   { href: '/resumen', label: 'Resumen', icon: Sparkles, modulo: 'resumen' },
   { href: '/reservas', label: 'Reservas', icon: CalendarCheck, modulo: 'reservas' },
   { href: '/mesas', label: 'Salón', icon: Armchair, modulo: 'mesas' },
@@ -29,43 +32,102 @@ const TABS = [
   { href: '/ayuda', label: 'Ayuda', icon: BookOpenText },
 ]
 
+// Grupos: arriba se elige el tema y abajo se ven sus pestañas. Un grupo sin pestañas visibles para el negocio o el rol no aparece.
+const GRUPOS: { id: string; label: string; icon: LucideIcon; hrefs: string[] }[] = [
+  { id: 'operacion', label: 'Operación', icon: ClipboardList, hrefs: ['/', '/reservas', '/mesas', '/pedidos', '/shows', '/carta', '/derivadas', '/consultas', '/pausados'] },
+  { id: 'clientes', label: 'Clientes y marketing', icon: Users, hrefs: ['/clientes', '/cumpleanos', '/vouchers', '/fidelizacion', '/campanas', '/resenas'] },
+  { id: 'analisis', label: 'Análisis', icon: BarChart3, hrefs: ['/resumen', '/metricas'] },
+  { id: 'bot', label: 'Bot y WhatsApp', icon: Bot, hrefs: ['/conversaciones', '/conexion'] },
+]
+const SUELTAS = ['/configuracion', '/ayuda']   // siempre a la derecha, no pertenecen a un solo tema
+const PLATAFORMA: Tab[] = [{ href: '/interacciones', label: 'Interacciones', icon: Inbox }, { href: '/administracion', label: 'Administración', icon: Building2 }]   // solo superadmin
+
+interface Grupo { id: string; label: string; icon: LucideIcon; tabs: Tab[] }
+
 export default function Nav({ esSuperadmin = false, soloAnalitica = false, pausados = 0, modulos = {} }: { esSuperadmin?: boolean; soloAnalitica?: boolean; pausados?: number; modulos?: Record<string, boolean> }) {
   const pathname = usePathname()
-  const visibles = TABS.filter((t) => { const m = (t as { modulo?: string }).modulo; return (!soloAnalitica || ['/resumen', '/metricas', '/cumpleanos', '/ayuda'].includes(t.href)) && (!m || modulos[m] === true) })   // soloAnalitica: rol marketing
-  const tabs = esSuperadmin ? [...visibles, { href: '/interacciones', label: 'Interacciones', icon: Inbox }, { href: '/administracion', label: 'Administración', icon: Building2 }] : visibles
-  const activo = tabs.find((t) => (t.href === '/' ? pathname === '/' : pathname.startsWith(t.href)))?.href ?? null
+  const visibles = TABS.filter((t) => (!soloAnalitica || ['/resumen', '/metricas', '/cumpleanos', '/ayuda'].includes(t.href)) && (!t.modulo || modulos[t.modulo] === true))   // soloAnalitica: rol marketing
+  const porHref = new Map(visibles.map((t) => [t.href, t]))
+  const grupos: Grupo[] = GRUPOS.map((g) => ({ id: g.id, label: g.label, icon: g.icon, tabs: g.hrefs.flatMap((h) => porHref.get(h) ?? []) })).filter((g) => g.tabs.length > 0)
+  if (esSuperadmin) grupos.push({ id: 'plataforma', label: 'Plataforma', icon: Building2, tabs: PLATAFORMA })
+  const sueltas = SUELTAS.flatMap((h) => porHref.get(h) ?? [])
+
+  const todas = [...grupos.flatMap((g) => g.tabs), ...sueltas]
+  const activo = todas.find((t) => (t.href === '/' ? pathname === '/' : pathname.startsWith(t.href)))?.href ?? null
+  const grupoActivo = grupos.find((g) => g.tabs.some((t) => t.href === activo)) ?? null
+  const claveActiva = grupoActivo?.id ?? activo   // el elemento de arriba que se ilumina: el grupo, o la pestaña suelta
+
   const refs = useRef<Record<string, HTMLAnchorElement | null>>({})
+  const refsHijas = useRef<Record<string, HTMLAnchorElement | null>>({})
   const [pill, setPill] = useState<{ left: number; width: number } | null>(null)
 
-  // La "pastilla" lima se desliza hasta la pestaña activa y la trae a la vista en pantallas chicas.
+  // La "pastilla" lima se desliza hasta el grupo activo y lo trae a la vista en pantallas chicas; lo mismo con la pestaña activa de abajo.
   useLayoutEffect(() => {
-    const el = activo ? refs.current[activo] : null
+    const el = claveActiva ? refs.current[claveActiva] : null
     if (!el) { setPill(null); return }
     setPill({ left: el.offsetLeft, width: el.offsetWidth })
     el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-  }, [activo, tabs.length])
+  }, [claveActiva, grupos.length, sueltas.length])
+  useLayoutEffect(() => {
+    if (activo) refsHijas.current[activo]?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  }, [activo])
+
+  const clase = (on: boolean) => 'relative z-10 inline-flex h-8 shrink-0 items-center gap-2 rounded-[10px] border px-3.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rs-lime/50 ' + (on ? 'border-transparent font-semibold text-rs-on-lime' : 'border-rs-control text-rs-muted hover:bg-rs-raised hover:text-rs-text')
+  const aviso = (n: number, on: boolean) => <span aria-label={`${n} chats pausados`} className={'rounded-full px-1.5 text-[11px] font-bold tabular-nums ' + (on ? 'bg-rs-on-lime/15 text-rs-on-lime' : 'bg-rs-warn/20 text-rs-warn')}>{n > 99 ? '99+' : n}</span>
 
   return (
-    <nav aria-label="Secciones" className="mx-auto max-w-[1280px] overflow-x-auto px-4 pb-3">
-      <div className="relative flex w-max gap-2">
-        {pill && <span aria-hidden className="absolute inset-y-0 rounded-[10px] bg-rs-lime shadow-[0_0_22px_-6px_rgba(200,230,43,.7)] transition-[left,width] duration-300 ease-[cubic-bezier(.22,1,.36,1)]" style={{ left: pill.left, width: pill.width }} />}
-        {tabs.map(({ href, label, icon: Icon }) => {
-          const on = href === activo
-          return (
-            <Link
-              key={href}
-              href={href}
-              ref={(el) => { refs.current[href] = el }}
-              aria-current={on ? 'page' : undefined}
-              className={'relative z-10 inline-flex h-8 shrink-0 items-center gap-2 rounded-[10px] border px-3.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rs-lime/50 ' + (on ? 'border-transparent font-semibold text-rs-on-lime' : 'border-rs-control text-rs-muted hover:bg-rs-raised hover:text-rs-text')}
-            >
-              <Icon size={15} className={'transition-transform duration-200 ' + (on ? 'scale-110' : 'group-hover:scale-110')} />
-              {label}
-              {href === '/pausados' && pausados > 0 && <span aria-label={`${pausados} chats pausados`} className={'rounded-full px-1.5 text-[11px] font-bold tabular-nums ' + (on ? 'bg-rs-on-lime/15 text-rs-on-lime' : 'bg-rs-warn/20 text-rs-warn')}>{pausados > 99 ? '99+' : pausados}</span>}
-            </Link>
-          )
-        })}
-      </div>
-    </nav>
+    <div className="mx-auto max-w-[1280px] px-4 pb-3">
+      <nav aria-label="Secciones" className="overflow-x-auto">
+        <div className="relative flex w-max min-w-full items-center gap-2">
+          {pill && <span aria-hidden className="absolute inset-y-0 rounded-[10px] bg-rs-lime shadow-[0_0_22px_-6px_rgba(200,230,43,.7)] transition-[left,width] duration-300 ease-[cubic-bezier(.22,1,.36,1)]" style={{ left: pill.left, width: pill.width }} />}
+          {grupos.map((g) => {
+            const on = g.id === claveActiva
+            return (
+              <Link key={g.id} href={g.tabs[0].href} ref={(el) => { refs.current[g.id] = el }} aria-current={on ? 'true' : undefined} className={clase(on)}>
+                <g.icon size={15} className={'transition-transform duration-200 ' + (on ? 'scale-110' : '')} />
+                {g.label}
+                {g.id === 'operacion' && pausados > 0 && !on && aviso(pausados, false)}
+              </Link>
+            )
+          })}
+          {sueltas.length > 0 && (
+            <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+              {sueltas.map((t) => {
+                const on = t.href === claveActiva
+                return (
+                  <Link key={t.href} href={t.href} ref={(el) => { refs.current[t.href] = el }} aria-current={on ? 'page' : undefined} className={clase(on)}>
+                    <t.icon size={15} className={'transition-transform duration-200 ' + (on ? 'scale-110' : '')} />
+                    {t.label}
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {grupoActivo && grupoActivo.tabs.length > 1 && (
+        <nav aria-label={`Secciones de ${grupoActivo.label}`} className="mt-2 overflow-x-auto">
+          <div className="flex w-max gap-1.5">
+            {grupoActivo.tabs.map(({ href, label, icon: Icon }) => {
+              const on = href === activo
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  ref={(el) => { refsHijas.current[href] = el }}
+                  aria-current={on ? 'page' : undefined}
+                  className={'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rs-lime/50 ' + (on ? 'border-rs-lime/40 bg-rs-lime/10 text-rs-text' : 'border-transparent text-rs-muted hover:bg-rs-raised hover:text-rs-text')}
+                >
+                  <Icon size={13} className={on ? 'text-rs-lime' : ''} />
+                  {label}
+                  {href === '/pausados' && pausados > 0 && aviso(pausados, false)}
+                </Link>
+              )
+            })}
+          </div>
+        </nav>
+      )}
+    </div>
   )
 }
