@@ -14,7 +14,8 @@ import { webhookCliente } from '@/lib/notify'
 import { configuracionWebhookPedidos } from '@/lib/notify-pedidos'
 import { fechaCorta, hoyEn } from '@/lib/fechas'
 import type { UsuarioUI } from '@/lib/roles'
-import { AforoForm, AvisosForm, AvisosPedidosForm, BloqueoForm, BorrarBloqueo, FuncionesForm, ModulosForm, PausaAutoForm, ReglasPanel, SedesPanel, TicketReservasForm, UbicacionesPanel } from './forms'
+import { AforoForm, AvisosForm, AvisosPedidosForm, BloqueoForm, BorrarBloqueo, FuncionesForm, ModulosForm, PausaAutoForm, ReglasPanel, SedesPanel, SesionesWahaForm, TicketReservasForm, UbicacionesPanel } from './forms'
+import { sesionesATexto } from '@/lib/conexion'
 import { leerTicketReservas } from '@/lib/ticket'
 import { BotconversaForm, EtiquetasConfig, type EtiquetaConfig } from '@/components/etiquetas-ui'
 import { cuentasBC, integracionBC } from '@/lib/etiquetas'
@@ -383,6 +384,7 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
         {hay.funciones && (
           <Seccion id="funciones" i={n++} borde="border-rs-lime/30" titulo="Funciones y módulos del negocio">
             <FuncionesForm apagadoBot={ctx.tieneApagadoBot} />
+            <SesionesWahaForm texto={sesionesATexto(ctx.sesionesWaha)} />
             <BotconversaForm activo={bc.activo} tieneClave={bc.tieneClave} />
             {(() => { const cb = cuentasBotconversa; return (
               <>

@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { zonaOk } from '@/lib/fechas'
 import { aplicarSede, resolverModulos, unionModulos, type ModuloClave, type ModulosActivos } from '@/lib/modulos'
 import { CONFIG_SEDE_VACIA, type ConfigSede } from '@/lib/config-sedes'
+import { leerSesionesWaha, type SesionWaha } from '@/lib/conexion'
 
 export type Rol = 'owner' | 'admin' | 'encargado' | 'staff' | 'solo_lectura' | 'marketing'
 
@@ -54,6 +55,10 @@ export interface Contexto {
   tieneApagadoBot: boolean // el negocio tiene habilitado el botón de apagado (lo configura Autotecnus)
   puedeApagarBot: boolean
   puedeSilenciarBot: boolean
+  /** Sesiones de WhatsApp (WAHA) del negocio, asignadas por Autotecnus. Vacío = el negocio no usa WAHA o no está habilitado. */
+  sesionesWaha: SesionWaha[]
+  /** Reconectar el WhatsApp del bot con QR (pestaña Conexión): el negocio tiene sesiones y el rol es encargado o superior. */
+  puedeReconectar: boolean
   /** Sedes del negocio a las que el usuario tiene alcance (todas si no tiene restricción). Vacío = negocio de una sola sede. */
   sedes: Sede[]
   /** Todas las sedes del negocio, activas o no (para mostrar nombres de datos viejos). */
@@ -96,6 +101,7 @@ export const getContexto = cache(async (): Promise<Contexto> => {
   const lista = (negocios as Negocio[]).map((n) => ({ ...n, zona_horaria: zonaOk(n.zona_horaria) }))
   const negocio = lista.find((n) => n.id === elegido) ?? lista[0]
   const tieneApagadoBot = negocio.modulos?.apagado_bot === true
+  const sesionesWaha = leerSesionesWaha(negocio.modulos)
 
   const rol: Rol | 'superadmin' = perfil.es_superadmin
     ? 'superadmin'
@@ -144,6 +150,8 @@ export const getContexto = cache(async (): Promise<Contexto> => {
     puedeApagarBot: tieneApagadoBot && (rol === 'superadmin' || rol === 'owner' || rol === 'admin' || rol === 'encargado'),
     /** Silenciar / reactivar al bot de un cliente desde su ficha (encargado o superior; no depende del botón de apagar el bot). */
     puedeSilenciarBot: rol === 'superadmin' || rol === 'owner' || rol === 'admin' || rol === 'encargado',
+    sesionesWaha,
+    puedeReconectar: sesionesWaha.length > 0 && (rol === 'superadmin' || rol === 'owner' || rol === 'admin' || rol === 'encargado'),
     sedes,
     sedesTodas,
     sedesGestion,

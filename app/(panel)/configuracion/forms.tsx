@@ -13,6 +13,7 @@ import { guardarTicketReservas } from '../actions'
 import type { TicketReservas } from '@/lib/ticket'
 import { agregarFechaBloqueada, alternarSede, borrarFechaBloqueada, borrarRegla, borrarUbicacion, eliminarSede, guardarAforo, guardarFuncionesNegocio, guardarRegla, guardarSede, guardarUbicacion, guardarWebhookCliente, guardarWebhookPedidos, guardarWebhookSede, probarWebhookCliente, probarWebhookPedidos, quitarWebhookSede, type ActionResult } from '../actions'
 import { guardarModulos } from '../modulos-actions'
+import { guardarSesionesWaha } from '../conexion-actions'
 import ModulosPicker from '@/components/modulos-picker'
 import type { ModulosActivos } from '@/lib/modulos'
 import { guardarPausaAuto } from '../pausados-actions'
@@ -465,6 +466,24 @@ export function FuncionesForm({ apagadoBot }: { apagadoBot: boolean }) {
         </span>
       </label>
       <EstadoGuardado estado={estadoDeFormulario(f)} />
+      {state && !state.ok && <p role="alert" className="text-sm text-rs-danger">{state.error}</p>}
+    </form>
+  )
+}
+
+/** Solo superadmin: sesiones de WhatsApp (WAHA) del negocio. Habilitan la pestaña «Conexión» (reconectar con QR). */
+export function SesionesWahaForm({ texto }: { texto: string }) {
+  const f = useAccionFormulario(guardarSesionesWaha)
+  const { state, pending, formProps } = f
+  return (
+    <form {...formProps} className="mt-4 space-y-2 border-t border-rs-border pt-4">
+      <label htmlFor="waha_sesiones" className="block text-sm font-medium">Conexión de WhatsApp (WAHA)</label>
+      <p className="text-sm text-rs-muted">Una sesión por línea: <code className="rounded bg-rs-raised px-1">Sesion | Etiqueta | Número esperado</code> (etiqueta y número son opcionales). Habilita la pestaña «Conexión» para dueños, administradores y encargados. Vacío = sin pestaña.</p>
+      <textarea id="waha_sesiones" name="sesiones" rows={3} defaultValue={texto} placeholder="GranVia | Reservas y atención | 5493416813458" spellCheck={false} className="input w-full font-mono text-sm" />
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className="btn btn-sm btn-primary">{pending ? <Spinner size={12} /> : null}Guardar conexiones</button>
+        {state?.ok && !pending && <span role="status" className="text-sm text-rs-ok">Guardado</span>}
+      </div>
       {state && !state.ok && <p role="alert" className="text-sm text-rs-danger">{state.error}</p>}
     </form>
   )

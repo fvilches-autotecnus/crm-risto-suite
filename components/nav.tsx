@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, BarChart3, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, MessageCircleQuestion, MessagesSquare, PauseCircle, Settings, ShoppingBag, Star, Ticket, Users, Sparkles } from 'lucide-react'
+import { Armchair, BarChart3, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, MessageCircleQuestion, MessagesSquare, PauseCircle, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles } from 'lucide-react'
 
 const TABS = [
   { href: '/', label: 'Dashboard', icon: LayoutGrid },
@@ -24,6 +24,7 @@ const TABS = [
   { href: '/consultas', label: 'Consultas y reclamos', icon: MessageCircleQuestion, modulo: 'consultas' },
   { href: '/pausados', label: 'Chats pausados', icon: PauseCircle, modulo: 'pausados' },
   { href: '/conversaciones', label: 'Conversaciones', icon: MessagesSquare, modulo: 'conversaciones' },
+  { href: '/conexion', label: 'Conexión', icon: Smartphone, modulo: 'conexion' },
   { href: '/configuracion', label: 'Configuración', icon: Settings },
   { href: '/ayuda', label: 'Ayuda', icon: BookOpenText },
 ]

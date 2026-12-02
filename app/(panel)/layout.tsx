@@ -77,7 +77,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
               </form>
             </div>
           </div>
-          <Nav esSuperadmin={ctx.esSuperadmin} soloAnalitica={ctx.esMarketing} pausados={pausados} modulos={{ ...ctx.modulosActivos, pausados: ctx.puedeApagarBot }} />
+          <Nav esSuperadmin={ctx.esSuperadmin} soloAnalitica={ctx.esMarketing} pausados={pausados} modulos={{ ...ctx.modulosActivos, pausados: ctx.puedeApagarBot, conexion: ctx.puedeReconectar }} />
         </header>
         {ctx.tieneApagadoBot && !ctx.negocio.bot_activo && !ctx.esMarketing && (
           <div role="status" className="animate-fade-in border-b border-rs-danger/30 bg-rs-danger/10 px-4 py-2 text-center text-sm text-rs-danger">
