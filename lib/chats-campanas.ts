@@ -4,7 +4,8 @@ import { sumarDias } from '@/lib/fechas'
 
 /**
  * Panel de interacciones de campañas (solo superadmin): una "conversación" por teléfono con lo que se le envió en las campañas
- * (campanas_envios + avisos de entrega de whatsapp_eventos) y lo que el cliente contestó (mensajes entrantes).
+ * (campanas_envios + avisos de entrega de whatsapp_eventos), lo que el cliente contestó (mensajes entrantes) y la respuesta
+ * automática que se le mandó (whatsapp_eventos tipo 'salida', migración 0117), que no es un envío de campaña ni cuenta en sus totales.
  * Todo se calcula en memoria con los permisos de quien mira (RLS); el volumen de una campaña es de cientos de filas.
  * Una respuesta es cualquier mensaje entrante; las reacciones con emoji se muestran pero no cuentan como respuesta.
  */
@@ -25,17 +26,19 @@ export interface BurbujaEnvio {
   entregadoEn: string | null; leidoEn: string | null; fallo: string | null
 }
 export interface BurbujaEntrante { tipo: 'entrante'; id: string; cuando: string; clase: string; texto: string | null }
-export type Burbuja = BurbujaEnvio | BurbujaEntrante
+export interface BurbujaAuto { tipo: 'auto'; id: string; cuando: string; texto: string | null; estado: EstadoEntrega; entregadoEn: string | null; leidoEn: string | null; fallo: string | null }
+export type Burbuja = BurbujaEnvio | BurbujaEntrante | BurbujaAuto
 
 export interface ChatResumen {
   tel10: string; telefono: string; nombre: string | null; clienteId: string | null; campanaIds: string[]
   ultimaCampana: string | null; estado: EstadoEntrega | null; envios: number
-  entrantes: number; respondio: boolean; ultimaActividad: string; vistaPrevia: string; deQuien: 'cliente' | 'campana'
+  entrantes: number; automaticas: number; respondio: boolean; ultimaActividad: string; vistaPrevia: string; deQuien: 'cliente' | 'campana'
 }
 
 interface Fila { id: string; campana_id: string; cliente_id: string | null; nombre: string | null; telefono: string | null; enviado_en: string; wamid: string | null; detalle: string | null }
 interface Ev { wamid: string; estado: string; ocurrido_en: string; error: string | null }
 interface Msg { id: string; telefono: string; tel10: string; estado: string; ocurrido_en: string; texto: string | null }
+interface Auto { id: string; wamid: string; tel10: string; ocurrido_en: string; texto: string | null }
 
 const t10 = (t: string | null | undefined) => String(t ?? '').replace(/\D/g, '').slice(-10)
 const ts = (iso: string) => Date.parse(iso)
@@ -58,11 +61,12 @@ export async function cargarChatsCampanas(ctx: Ctx, periodo: number | { desde: s
   const hasta = typeof periodo === 'number' ? null : `${sumarDias(periodo.hasta, 1)}T00:00:00-03:00`
   let qEnvios = supabase.from('campanas_envios').select('id, campana_id, cliente_id, nombre, telefono, enviado_en, wamid, detalle').eq('negocio_id', negocio.id).neq('estado', 'fallido').not('telefono', 'is', null).gte('enviado_en', desde)
   if (hasta) qEnvios = qEnvios.lt('enviado_en', hasta)
-  const [{ data: env }, { data: camp }, { data: evs }, { data: msgs }] = await Promise.all([
+  const [{ data: env }, { data: camp }, { data: evs }, { data: msgs }, { data: autos }] = await Promise.all([
     qEnvios.order('enviado_en', { ascending: true }).limit(30000),
     supabase.from('campanas').select('id, nombre').eq('negocio_id', negocio.id),
     supabase.from('whatsapp_eventos').select('wamid, estado, ocurrido_en, error').eq('negocio_id', negocio.id).eq('tipo', 'estado').gte('ocurrido_en', desde).limit(100000),
     supabase.from('whatsapp_eventos').select('id, telefono, tel10, estado, ocurrido_en, texto').eq('negocio_id', negocio.id).eq('tipo', 'mensaje').gte('ocurrido_en', desde).order('ocurrido_en', { ascending: true }).limit(30000),
+    supabase.from('whatsapp_eventos').select('id, wamid, tel10, ocurrido_en, texto').eq('negocio_id', negocio.id).eq('tipo', 'salida').gte('ocurrido_en', desde).order('ocurrido_en', { ascending: true }).limit(30000),
   ])
   const nombreCampana = new Map((camp ?? []).map((c) => [c.id as string, c.nombre as string]))
   const porWamid = new Map<string, Ev[]>()
@@ -81,6 +85,8 @@ export async function cargarChatsCampanas(ctx: Ctx, periodo: number | { desde: s
   const enviosPorTel = new Map<string, Fila[]>(), msgsPorTel = new Map<string, Msg[]>()
   for (const e of envios) { const k = t10(e.telefono); const l = enviosPorTel.get(k); if (l) l.push(e); else enviosPorTel.set(k, [e]) }
   for (const m of mensajes) { const l = msgsPorTel.get(m.tel10); if (l) l.push(m); else msgsPorTel.set(m.tel10, [m]) }
+  const autosPorTel = new Map<string, Auto[]>()
+  for (const a of (autos ?? []) as Auto[]) { const l = autosPorTel.get(a.tel10); if (l) l.push(a); else autosPorTel.set(a.tel10, [a]) }
 
   const chats: ChatResumen[] = []
   for (const k of tels) {
@@ -94,7 +100,7 @@ export async function cargarChatsCampanas(ctx: Ctx, periodo: number | { desde: s
       nombre: [...es].reverse().find((e) => e.nombre)?.nombre ?? null, clienteId: [...es].reverse().find((e) => e.cliente_id)?.cliente_id ?? null,
       campanaIds: [...new Set(es.map((e) => e.campana_id))],
       ultimaCampana: ultEnvio ? nombreCampana.get(ultEnvio.campana_id) ?? null : null, estado: ultEst, envios: es.length,
-      entrantes: ms.length, respondio: entrantesReales.length > 0,
+      entrantes: ms.length, automaticas: autosPorTel.get(k)?.length ?? 0, respondio: entrantesReales.length > 0,
       ultimaActividad: msgMasNuevo ? ultMsg.ocurrido_en : ultEnvio.enviado_en,
       vistaPrevia: msgMasNuevo ? textoEntrante({ clase: ultMsg.estado, texto: ultMsg.texto }) : `Campaña «${nombreCampana.get(ultEnvio.campana_id) ?? 'Campaña'}»`,
       deQuien: msgMasNuevo ? 'cliente' : 'campana',
@@ -106,6 +112,7 @@ export async function cargarChatsCampanas(ctx: Ctx, periodo: number | { desde: s
     const b: Burbuja[] = []
     for (const e of enviosPorTel.get(k) ?? []) { const s = estadoDe(e.wamid); b.push({ tipo: 'envio', id: e.id, cuando: e.enviado_en, campana: nombreCampana.get(e.campana_id) ?? 'Campaña', detalle: e.detalle, ...s }) }
     for (const m of msgsPorTel.get(k) ?? []) b.push({ tipo: 'entrante', id: m.id, cuando: m.ocurrido_en, clase: m.estado, texto: m.texto })
+    for (const a of autosPorTel.get(k) ?? []) b.push({ tipo: 'auto', id: a.id, cuando: a.ocurrido_en, texto: a.texto, ...estadoDe(a.wamid) })
     return b.sort((x, y) => ts(x.cuando) - ts(y.cuando))
   }
   return { chats, hilo, campanas: (camp ?? []) as { id: string; nombre: string }[], enviosPorTel }

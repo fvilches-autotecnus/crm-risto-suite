@@ -2,7 +2,7 @@ import FiltroPeriodo from '@/components/filtro-periodo'
 import { diasEnRango, leerRango, rotuloRango } from '@/lib/periodo'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Check, CheckCheck, Clock, Megaphone, MessagesSquare, TriangleAlert } from 'lucide-react'
+import { Bot, Check, CheckCheck, Clock, Megaphone, MessagesSquare, TriangleAlert } from 'lucide-react'
 import { EstadoVacio } from '@/components/ui'
 import { cargarChatsCampanas, filtrarChats, FILTROS_CHAT, textoEntrante, type Burbuja, type ChatResumen, type EstadoEntrega, type FiltroChat } from '@/lib/chats-campanas'
 import { getContexto } from '@/lib/context'
@@ -84,7 +84,7 @@ export default async function InteraccionesPage({ searchParams }: { searchParams
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-rs-border px-5 py-3">
                 <div>
                   <div className="font-semibold">{activo.clienteId ? <Link href={`/clientes/${activo.clienteId}`} className="hover:text-rs-lime">{activo.nombre ?? activo.telefono}</Link> : (activo.nombre ?? activo.telefono)}</div>
-                  <div className="text-xs text-rs-muted">+{activo.telefono.replace(/\D/g, '')} · {activo.envios} {activo.envios === 1 ? 'envío' : 'envíos'} de campaña · {activo.entrantes} {activo.entrantes === 1 ? 'mensaje' : 'mensajes'} del cliente</div>
+                  <div className="text-xs text-rs-muted">+{activo.telefono.replace(/\D/g, '')} · {activo.envios} {activo.envios === 1 ? 'envío' : 'envíos'} de campaña · {activo.entrantes} {activo.entrantes === 1 ? 'mensaje' : 'mensajes'} del cliente{activo.automaticas > 0 ? ` · ${activo.automaticas} ${activo.automaticas === 1 ? 'respuesta automática' : 'respuestas automáticas'}` : ''}</div>
                 </div>
                 {activo.respondio ? <span className="badge bg-rs-lav/15 text-rs-lav">Respondió</span> : null}
               </header>
@@ -127,12 +127,19 @@ function BurbujaMsg({ b, i, zona }: { b: Burbuja; i: number; zona: string }) {
     )
   }
   const e = ESTADO[b.estado]
+  const auto = b.tipo === 'auto'
   return (
     <div style={{ ['--i' as string]: Math.min(i, 14) }} className="reveal flex justify-end">
-      <div className="max-w-[80%] rounded-2xl bg-rs-lime/15 px-3.5 py-2 text-sm text-rs-text">
-        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide opacity-70">Campaña · {fechaHoraCorta(b.cuando, zona)}</div>
-        <p className="font-medium">📣 {b.campana}</p>
-        {b.detalle && <p className="text-xs text-rs-muted">{b.detalle}</p>}
+      <div className={'max-w-[80%] rounded-2xl px-3.5 py-2 text-sm text-rs-text ' + (auto ? 'border border-rs-border bg-rs-lav/10' : 'bg-rs-lime/15')}>
+        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide opacity-70">{auto ? 'Respuesta automática' : 'Campaña'} · {fechaHoraCorta(b.cuando, zona)}</div>
+        {b.tipo === 'auto' ? (
+          <p className="flex gap-1.5"><Bot size={15} className="mt-0.5 shrink-0 text-rs-lav" /><span className="min-w-0 whitespace-pre-wrap break-words">{b.texto ?? 'Aviso automático'}</span></p>
+        ) : (
+          <>
+            <p className="font-medium">📣 {b.campana}</p>
+            {b.detalle && <p className="text-xs text-rs-muted">{b.detalle}</p>}
+          </>
+        )}
         <p className={'mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs ' + e.cls}>
           <Tick estado={b.estado} />{e.txt}
           {b.estado === 'leido' && b.leidoEn && <span className="text-rs-muted">· {fechaHoraCorta(b.leidoEn, zona)}</span>}
