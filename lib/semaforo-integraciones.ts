@@ -26,7 +26,7 @@ const TOTAL_FLUJOS = CLAVES_FLUJO.length
 export interface Entrada {
   whatsapp_nro: string | null
   reservasActivo: boolean
-  web: { activo: boolean; modo_prueba: boolean } | null
+  web: { activo: boolean; modo_prueba: boolean; sin_whatsapp?: boolean } | null
   sedes: { id: string; nombre: string; whatsapp_nro: string | null }[]
   aviso: WebhookCliente
   bc: { negocio: CuentaBC | null; sedes: Record<string, CuentaBC> }
@@ -50,7 +50,7 @@ export function evaluar(e: Entrada): Chequeo[] {
     else if (!e.web.activo) { nivel = 'atencion'; texto = 'Sitio apagado: la dirección da “no encontrado”' }
     else {
       // igual que el sitio: con sedes alcanza con que haya alguna; sin sedes, el WhatsApp del negocio tiene que ser un número
-      const sinWhatsapp = e.sedes.length === 0 && !/\d{6,}/.test(e.whatsapp_nro ?? '')
+      const sinWhatsapp = e.sedes.length === 0 && !/\d{6,}/.test(e.whatsapp_nro ?? '') && !e.web.sin_whatsapp   // con «reservas sin WhatsApp» prendido el sitio funciona sin número
       if (sinWhatsapp) { nivel = 'falta'; texto = 'Falta el WhatsApp del negocio: sin él el sitio da “no encontrado”' }
       else if (e.web.modo_prueba) { nivel = 'atencion'; texto = 'Publicado en modo prueba (las reservas no se toman en serio)' }
       else { nivel = 'ok'; texto = 'Publicado' }
@@ -134,7 +134,7 @@ export async function cargarSemaforo(ctx: Contexto): Promise<FilaSemaforo[]> {
   const desde = new Date(Date.now() - DIAS_ACTIVIDAD * 86_400_000).toISOString()
   const [{ data: negocios }, { data: webs }, { data: sedesDb }] = await Promise.all([
     admin.from('negocios').select('id, nombre, slug, activo, whatsapp_nro, modulos').order('nombre'),
-    admin.from('reservas_web_config').select('negocio_id, activo, modo_prueba'),
+    admin.from('reservas_web_config').select('negocio_id, activo, modo_prueba, sin_whatsapp'),
     admin.from('sucursales').select('id, negocio_id, nombre, whatsapp_nro').eq('activa', true).order('orden').order('nombre'),
   ])
 
@@ -153,7 +153,7 @@ export async function cargarSemaforo(ctx: Contexto): Promise<FilaSemaforo[]> {
     const modulos = resolverModulos(n.modulos as Record<string, unknown> | null)
     const chequeos = evaluar({
       whatsapp_nro: (n.whatsapp_nro as string | null) ?? null, reservasActivo: modulos.reservas,
-      web: web ? { activo: web.activo === true, modo_prueba: web.modo_prueba === true } : null,
+      web: web ? { activo: web.activo === true, modo_prueba: web.modo_prueba === true, sin_whatsapp: web.sin_whatsapp === true } : null,
       sedes, aviso, bc: { negocio: cuentas.negocio, sedes: cuentas.sedes },
       solicitudes: { total, confirmadas }, suscriptores,
     })

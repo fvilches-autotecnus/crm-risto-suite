@@ -30,6 +30,8 @@ interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: s
 interface Props {
   slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; /** Solo en un sitio de una sede: las otras sedes del grupo y su sitio (el paso 1 las ofrece, con la sede actual ya elegida). */ hermanas?: { nombre: string; url: string; direccion?: string }[]; /** Paso "¿En qué sede?" en versión discreta (en vez de tarjetas). */ selectorSutil?: boolean; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
   cfg: CfgSitio; hoy: string; whatsapp: string
+  /** Negocio sin sedes que toma reservas sin WhatsApp (el de la sede manda cuando hay sedes). */
+  sinWhatsappNegocio?: boolean
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
   variante?: Variante
 }
@@ -75,7 +77,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
+export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -139,7 +141,7 @@ export default function ReservarPublico({ slug, nombre, ubicaciones: ubicaciones
   const [sel, setSel] = useState<string[]>([])
   const [aviso, setAviso] = useState<string | null>(null)
   const [form, setForm] = useState({ nombre: '', apellido: '', telefono: '', cumple_dia: '', cumple_mes: '', cumple_anio: '', observaciones: '', web: '' })
-  const sinWA = !!sede?.sin_whatsapp   // la sede toma reservas sin WhatsApp: se pide el teléfono, la reserva queda registrada (sujeta a confirmación) y no se redirige a ningún lado
+  const sinWA = sede ? !!sede.sin_whatsapp : sinWhatsappNegocio   // la sede (o, sin sedes, el negocio) toma reservas sin WhatsApp: se pide el teléfono, la reserva queda registrada (sujeta a confirmación) y no se redirige a ningún lado
   const [error, setError] = useState<string | null>(null)
   const [resultado, setResultado] = useState<Extract<ResultadoReserva, { ok: true }> | null>(null)
   const [, start] = useTransition()

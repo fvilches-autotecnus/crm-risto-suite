@@ -25,7 +25,7 @@ const TEXTOS: Partial<Record<EstadoReserva, { titulo: (n: number) => string; avi
 export default function DialogoCambioEstado({ r, estado, aviso, ocupado, onClose, onConfirmar }: {
   r: Reserva
   estado: EstadoReserva
-  aviso: { disponible: boolean; estados: string[]; cobroSena?: boolean }
+  aviso: { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean }
   ocupado: boolean
   onClose: () => void
   onConfirmar: (d: DatosCambio) => void
@@ -37,7 +37,7 @@ export default function DialogoCambioEstado({ r, estado, aviso, ocupado, onClose
   // las que se cargan a mano desde el CRM no se avisan (el cliente ya habló con una persona), salvo el link de pago de la seña
   const manual = r.es_manual === true && !avisaReservaManual(estado, aviso.cobroSena)
   const avisable = !manual && aviso.disponible && !!r.cliente_telefono && aviso.estados.includes(estado)
-  const nota = !aviso.disponible ? null : manual ? 'Es una reserva cargada a mano: no se le avisa al cliente por WhatsApp.' : !r.cliente_telefono ? 'No hay teléfono del cliente: no se le puede avisar por WhatsApp.' : !aviso.estados.includes(estado) ? `El aviso por WhatsApp de “${labelEstado(estado)}” no está habilitado para este local.` : null
+  const nota = aviso.sinWhatsapp ? 'Este local toma reservas sin WhatsApp: no se le avisa al cliente por WhatsApp. Confirmá o avisale por teléfono.' : !aviso.disponible ? null : manual ? 'Es una reserva cargada a mano: no se le avisa al cliente por WhatsApp.' : !r.cliente_telefono ? 'No hay teléfono del cliente: no se le puede avisar por WhatsApp.' : !aviso.estados.includes(estado) ? `El aviso por WhatsApp de “${labelEstado(estado)}” no está habilitado para este local.` : null
   const montoNum = Number(monto.replace(',', '.'))
 
   const enviar = (notificar: boolean) => {

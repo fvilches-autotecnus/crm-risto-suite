@@ -74,8 +74,10 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   let sedes = ((info as { sedes?: SedeWeb[] } | null)?.sedes ?? []) as SedeWeb[]
   if (sitio.sedesIds) { sedes = sedes.filter((s) => sitio.sedesIds!.includes(s.id)); if (sedes.length === 0) notFound() }   // dirección de una sede o de un sitio agrupado: solo esas sedes (si ninguna se ofrece, no hay sitio)
   const tieneSedes = (info as { tiene_sedes?: boolean } | null)?.tiene_sedes === true
-  // sin ningún WhatsApp al que escribir (el de la sede o el del negocio) nadie podría confirmar la solicitud
-  if (tieneSedes ? sedes.length === 0 : !/\d{6,}/.test(String(negocio.whatsapp_nro ?? ''))) notFound()
+  // negocio SIN sedes que toma reservas sin WhatsApp (interruptor del negocio): se pide el teléfono y la reserva queda registrada, sujeta a confirmación
+  const sinWaNegocio = !tieneSedes && (info as { sin_whatsapp?: boolean } | null)?.sin_whatsapp === true
+  // sin ningún WhatsApp al que escribir (el de la sede o el del negocio) nadie podría confirmar la solicitud (salvo que el local tome reservas sin WhatsApp)
+  if (tieneSedes ? sedes.length === 0 : !/\d{6,}/.test(String(negocio.whatsapp_nro ?? '')) && !sinWaNegocio) notFound()
   // los tipos que se ofrecen, con el nombre y el orden del catálogo del negocio (los desactivados no se ofrecen)
   const catalogo = (cat ?? []) as { clave: string; etiqueta: string; activo: boolean; modo: 'siempre' | 'semana' | 'fechas'; dias_semana: number[] | null; fechas: string[] | null; descripcion?: string | null }[]
   // una sede puede ofrecer otros tipos y en otros días (lo que no cambia lo hereda del negocio)
@@ -121,7 +123,7 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   return (
     <div style={marca.fuente === 'rubik' ? { fontFamily: rubik.style.fontFamily } : undefined}>
     {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
-    <ReservarPublico slug={slugNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} redirecciones={redirecciones} hermanas={hermanas} selectorSutil={(negocio.modulos as Record<string, unknown> | null)?.sede_selector === 'sutil'} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}}
+    <ReservarPublico slug={slugNegocio} sinWhatsappNegocio={sinWaNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} redirecciones={redirecciones} hermanas={hermanas} selectorSutil={(negocio.modulos as Record<string, unknown> | null)?.sede_selector === 'sutil'} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}}
       cfg={cfgSitio(cfg)}
       hoy={hoyEn(negocio.zona_horaria as string)} whatsapp={String(negocio.whatsapp_nro ?? '')} variante={varianteDe(negocio.zona_horaria as string)} />
     </div>

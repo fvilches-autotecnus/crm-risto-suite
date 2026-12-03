@@ -16,6 +16,8 @@ export interface ResumenAviso {
   disponible: boolean
   /** Estados para los que se ofrece avisar (se eligen en Configuración). */
   estados: EstadoAviso[]
+  /** El local toma reservas SIN WhatsApp (interruptor de la sede o, sin sedes, del negocio): no hay a quién avisar por WhatsApp, así que el aviso no se ofrece. */
+  sinWhatsapp?: boolean
   /** El local cobra la seña con link de pago: «Pendiente de pago» también se avisa en las reservas cargadas a mano (el link tiene que llegar). */
   cobroSena: boolean
 }
@@ -71,15 +73,39 @@ async function leer(negocioId: string, sedeId?: string | null): Promise<Crudo> {
   return resolver(base, filas.find((f) => f.sucursal_id === sedeId))
 }
 
+/**
+ * Qué locales toman reservas sin WhatsApp (el cliente deja su teléfono y el local lo llama): la sede por su interruptor y, si el negocio no tiene sedes,
+ * el interruptor del negocio. Con sedes manda cada sede (el del negocio se ignora). Si algo falla al leer, se considera que sí hay WhatsApp (como antes).
+ */
+export interface SinWhatsapp { negocio: boolean; sedes: Record<string, boolean> }
+async function leerSinWhatsapp(negocioId: string): Promise<SinWhatsapp> {
+  const admin = createAdminClient()
+  const [cfg, sedes, hay] = await Promise.all([
+    admin.from('reservas_web_config').select('sin_whatsapp').eq('negocio_id', negocioId).maybeSingle(),
+    admin.from('reservas_web_sedes').select('sucursal_id, sin_whatsapp').eq('negocio_id', negocioId),
+    admin.from('sucursales').select('id', { count: 'exact', head: true }).eq('negocio_id', negocioId).eq('activa', true),
+  ])
+  const tieneSedes = (hay.count ?? 0) > 0
+  const porSede: Record<string, boolean> = {}
+  for (const f of (sedes.data ?? []) as { sucursal_id: string; sin_whatsapp: boolean | null }[]) if (f.sin_whatsapp === true) porSede[f.sucursal_id] = true
+  return { negocio: !tieneSedes && (cfg.data as { sin_whatsapp?: boolean } | null)?.sin_whatsapp === true, sedes: porSede }
+}
+
+/** Aplica el modo «sin WhatsApp» a un resumen: el aviso deja de estar disponible y queda marcado el porqué. */
+export const sinWhatsappResumen = (r: ResumenAviso): ResumenAviso => ({ ...r, disponible: false, sinWhatsapp: true })
+
 // n8n necesita el secreto (su workflow lo valida); BotConversa no lo exige
 const listo = (c: Crudo) => !!c.url && (c.destino !== 'n8n' || !!c.secreto)
 
 /** Configuración resumida del aviso al cliente (la ve cualquier usuario del panel: no incluye URL ni secreto). */
 export async function configuracionAviso(negocioId: string): Promise<ConfigAviso> {
-  const [base, filas] = await Promise.all([leerNegocio(negocioId), leerSedes(negocioId)])
+  const [base, filas, sinWa] = await Promise.all([leerNegocio(negocioId), leerSedes(negocioId), leerSinWhatsapp(negocioId)])
   const porSede: Record<string, ResumenAviso> = {}
   for (const f of filas) { const c = resolver(base, f); porSede[f.sucursal_id] = { disponible: listo(c), estados: c.estados, cobroSena: c.cobroSena } }
-  return { disponible: listo(base), estados: base.estados, cobroSena: base.cobroSena, porSede }
+  const resumenBase: ResumenAviso = { disponible: listo(base), estados: base.estados, cobroSena: base.cobroSena }
+  // las sedes que toman reservas sin WhatsApp no ofrecen avisar (aunque no tengan webhook propio: se les arma su propia entrada)
+  for (const id of Object.keys(sinWa.sedes)) porSede[id] = sinWhatsappResumen(porSede[id] ?? resumenBase)
+  return { ...(sinWa.negocio ? sinWhatsappResumen(resumenBase) : resumenBase), porSede }
 }
 
 /** Configuración completa para el formulario de Configuración (solo superadmin). */
@@ -195,6 +221,9 @@ async function llamar(c: Crudo, payload: Record<string, unknown>): Promise<{ ok:
  */
 export async function avisarCambioDeEstado(input: DatosAviso & { negocioId: string; sedeId?: string | null }): Promise<'enviado' | 'no_disponible' | 'fallo'> {
   if (!soloDigitos(input.telefono)) return 'no_disponible'
+  // un local que toma reservas sin WhatsApp no avisa por WhatsApp (el cambio de estado igual se guardó)
+  const sinWa = await leerSinWhatsapp(input.negocioId)
+  if (input.sedeId ? sinWa.sedes[input.sedeId] === true : sinWa.negocio) return 'no_disponible'
   const c = await leer(input.negocioId, input.sedeId)
   if (!listo(c) || !c.estados.includes(input.estado)) return 'no_disponible'
   return (await llamar(c, armarPayload(c.destino, input))).ok ? 'enviado' : 'fallo'

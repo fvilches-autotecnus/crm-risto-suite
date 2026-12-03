@@ -93,7 +93,9 @@ export async function guardarReservasWeb(_prev: ActionResult | null, fd: FormDat
     }
   }
   const { error } = await ctx.supabase.from('reservas_web_config').upsert({
-    negocio_id: ctx.negocio.id, activo: fd.get('activo') === 'on', elegir_mesa: fd.get('elegir_mesa') === 'on', tipos, horarios: horarios.sort(), horarios_dias: horariosDias, ...(turnos ? { turnos } : {}),
+    negocio_id: ctx.negocio.id, activo: fd.get('activo') === 'on', elegir_mesa: fd.get('elegir_mesa') === 'on', tipos,
+    // «sin WhatsApp» del negocio: solo lo manda la pantalla cuando el negocio no tiene sedes (con sedes manda el interruptor de cada sede)
+    ...(fd.has('sin_whatsapp_presente') ? { sin_whatsapp: fd.get('sin_whatsapp') === 'on' } : {}), horarios: horarios.sort(), horarios_dias: horariosDias, ...(turnos ? { turnos } : {}),
     dias_adelante: dias, horas_anticipacion: horas, personas_min: pmin, personas_max: pmax, mensaje: mensaje || null,
     modo_prueba: fd.get('modo_prueba') === 'on', titulo: titulo || null, subtitulo: subtitulo || null, texto_whatsapp: plantilla || null, validez_horas: validez, max_mesas: maxMesas, cualquier_ubicacion: fd.get('cualquier_ubicacion') === 'on', pedir_cumple: fd.get('pedir_cumple') === 'on', texto_cualquier_ubicacion: textoCualquiera || null,
     escasez_modo: escModo, escasez_umbral: escUmbral, escasez_texto: escTexto || null, marca: marcaLeida.marca, tolerancia_min: tolN || null,
