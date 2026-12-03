@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { BarChart3 } from 'lucide-react'
+import { BarChart3, Scale } from 'lucide-react'
 import { BarraApilada, BarrasHorizontales, GraficoColumnas, GraficoColumnasDobles, GraficoLinea, GraficoLineaDoble, TarjetaGrafico } from '@/components/charts'
 import { Tile } from '@/components/dashboard-ui'
 import PrediccionDemanda from '@/components/prediccion-demanda'
@@ -56,6 +56,7 @@ export default async function MetricasPage({ searchParams }: { searchParams: Pro
           <p className="text-sm text-rs-muted">{negocio.nombre}{sede ? ` · ${sede.nombre}` : ''} · {fechaCorta(desde)} al {fechaCorta(hoy)}</p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
+          {ctx.esSuperadmin && <Link href="/comparar" className="btn"><Scale size={15} />Comparar negocios o sedes</Link>}
           <SelectorPeriodo dias={dias} agrupar={agrupar} seccion={seccion} desde={rango ? desde : undefined} hasta={rango ? hoy : undefined} hoy={hoyReal} medida={seccion === 'reservas' ? medida : undefined} />
           {(hayReservas || hayPedidos) && <ResumenIA key={`${seccion}|${desde}|${hoy}`} titulo={`Resumen de ${seccion} con IA`} pista={`Resume las métricas de ${seccion} del período que estás viendo y las compara con el período anterior`} generar={resumirMetricas.bind(null, { desde, hasta: hoy, seccion: seccion as 'reservas' | 'pedidos' })} />}
         </div>

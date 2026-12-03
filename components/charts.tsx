@@ -37,7 +37,7 @@ function ejeY(max: number) {
   for (let v = 0; v <= max + paso - 0.0001; v += paso) marcas.push(Math.round(v * 100) / 100)
   return { tope: marcas[marcas.length - 1], marcas }
 }
-const compacto = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(n))
+const compacto = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(n))
 
 /** Rectángulo con el extremo superior redondeado (4px) y la base recta. */
 function columna(x: number, y: number, w: number, h: number, r = 4) {
@@ -113,14 +113,14 @@ function curva(pts: { x: number; y: number }[]): string {
   return d
 }
 
-export function GraficoLinea({ puntos, unidad = 'reservas', tendencia = false, formato = 'numero' }: { puntos: PuntoLinea[]; unidad?: string; tendencia?: boolean; formato?: 'numero' | 'dinero' }) {
+export function GraficoLinea({ puntos, unidad = 'reservas', tendencia = false, formato = 'numero', maximo = 0, alto = 240 }: { puntos: PuntoLinea[]; unidad?: string; tendencia?: boolean; formato?: 'numero' | 'dinero'; maximo?: number; alto?: number }) {
   const fmt = (n: number) => (formato === 'dinero' ? dinero(n) : String(n))
   const [ref, W] = useAncho<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
   const idGrad = useId().replace(/:/g, '')
-  const H = 240, m = { l: 36, r: 16, t: 28, b: 28 }
+  const H = alto, m = { l: 36, r: 16, t: 28, b: 28 }
   const n = puntos.length
-  const max = Math.max(...puntos.map((p) => p.valor), 0)
+  const max = Math.max(...puntos.map((p) => p.valor), maximo, 0)   // `maximo`: escala común entre varios gráficos
   const { tope, marcas } = ejeY(max)
   const iw = W - m.l - m.r, ih = H - m.t - m.b
   const px = (i: number) => m.l + (n <= 1 ? iw / 2 : (i / (n - 1)) * iw)
@@ -345,8 +345,8 @@ export function GraficoColumnasDobles({ datos, titulo = 'Reservas y personas por
 // ---------------------------------------------------------------------------
 // Barras horizontales (ranking: horarios, sedes)
 // ---------------------------------------------------------------------------
-export function BarrasHorizontales({ datos, unidad = 'reservas', formato = 'numero', anchoEtiqueta = '4.5rem' }: { datos: { etiqueta: string; valor: number }[]; unidad?: string; formato?: 'numero' | 'dinero'; anchoEtiqueta?: string }) {
-  const fmt = (n: number) => (formato === 'dinero' ? dinero(n) : String(n))
+export function BarrasHorizontales({ datos, unidad = 'reservas', formato = 'numero', anchoEtiqueta = '4.5rem' }: { datos: { etiqueta: string; valor: number }[]; unidad?: string; formato?: 'numero' | 'dinero' | 'decimal' | 'porcentaje'; anchoEtiqueta?: string }) {
+  const fmt = (n: number) => (formato === 'dinero' ? dinero(n) : formato === 'porcentaje' ? `${n.toLocaleString('es-AR')}%` : formato === 'decimal' ? n.toLocaleString('es-AR') : String(n))
   const max = Math.max(...datos.map((d) => d.valor), 1)
   return (
     <ul className="space-y-2.5">

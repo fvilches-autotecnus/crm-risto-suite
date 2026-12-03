@@ -10,17 +10,17 @@ const AGRUPAR = [{ v: 'auto', l: 'Automático' }, { v: 'dia', l: 'Por día' }, {
 const sumarDias = (iso: string, d: number) => new Date(new Date(iso + 'T12:00:00Z').getTime() + d * 86400000).toISOString().slice(0, 10)
 
 // Filtros de Métricas: van en una fila sobre los gráficos y aplican a todo lo que está debajo. El período son los últimos N días o un rango de fechas.
-export default function SelectorPeriodo({ dias, agrupar, seccion, desde, hasta, hoy, medida }: { dias: number; agrupar: string; seccion?: string; desde?: string; hasta?: string; hoy: string; medida?: 'ambas' | 'reservas' | 'personas' }) {
+export default function SelectorPeriodo({ dias, agrupar, seccion, desde, hasta, hoy, medida, ruta = '/metricas', extra }: { dias: number; agrupar: string; seccion?: string; desde?: string; hasta?: string; hoy: string; medida?: 'ambas' | 'reservas' | 'personas'; ruta?: string; extra?: Record<string, string> }) {
   const router = useRouter()
   const [rango, setRango] = useState(!!desde)   // ¿está elegido "Rango de fechas"? (aunque todavía no se haya aplicado)
   const [d1, setD1] = useState(desde ?? sumarDias(hoy, -29))
   const [d2, setD2] = useState(hasta ?? hoy)
   const [error, setError] = useState<string | null>(null)
   const ir = (c: Record<string, string>) => {
-    const p = new URLSearchParams({ ...(seccion ? { seccion } : {}), ...(agrupar !== 'auto' ? { agrupar } : {}), ...(medida && medida !== 'ambas' ? { medida } : {}), ...c })
+    const p = new URLSearchParams({ ...extra, ...(seccion ? { seccion } : {}), ...(agrupar !== 'auto' ? { agrupar } : {}), ...(medida && medida !== 'ambas' ? { medida } : {}), ...c })
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k)
     iniciarCarga()
-    router.push(`/metricas?${p.toString()}`)
+    router.push(`${ruta}?${p.toString()}`)
   }
   // lo que define el período hoy en la dirección (para no perderlo al cambiar otra cosa)
   const periodoActual: Record<string, string> = desde && hasta ? { desde, hasta } : { dias: String(dias) }
