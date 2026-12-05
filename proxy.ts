@@ -10,6 +10,16 @@ export async function proxy(request: NextRequest) {
     const slug = tramos.length === 1 && /^[a-z0-9-]+$/i.test(tramos[0]) ? tramos[0].toLowerCase() : 'no-existe'
     return NextResponse.rewrite(new URL(`/carta/${slug}/ver`, request.url))
   }
+  // reservas.ristosuite.com/<local> (sitio de reservas), /<local>/e/<código> (lugar de la lista de espera) y /<local>/r/<código> (gestionar reserva).
+  // En este dominio solo existe lo público: ni el panel ni el login.
+  if (request.headers.get('host')?.split(':')[0] === 'reservas.ristosuite.com') {
+    const { pathname, search } = request.nextUrl
+    if (pathname.startsWith('/reservar/')) return NextResponse.next()
+    const [slug, tipo, codigo, ...resto] = pathname.split('/').filter(Boolean)
+    const valido = slug && /^[a-z0-9-]+$/i.test(slug) && resto.length === 0 && (!tipo || ((tipo === 'e' || tipo === 'r') && codigo && /^[a-z0-9]+$/i.test(codigo)))
+    if (!valido) return new NextResponse('No encontrado', { status: 404 })
+    return NextResponse.rewrite(new URL(`/reservar/${slug.toLowerCase()}${tipo ? `/${tipo}/${codigo}` : ''}${search}`, request.url))
+  }
   // La ruta que se pide, para que el contexto del panel pueda cortar lo que un rol no ve. Siempre se pisa: nunca vale uno enviado por el cliente.
   const conRuta = () => { const h = new Headers(request.headers); h.set('x-pathname', request.nextUrl.pathname); return h }
   let response = NextResponse.next({ request: { headers: conRuta() } })

@@ -12,12 +12,12 @@ export default async function ListaEsperaPage() {
   const hoy = hoyEn(negocio.zona_horaria)
   const admin = createAdminClient()
   await admin.rpc('lista_espera_actualizar', { p_negocio: negocio.id })   // vencimientos y turnos que ya cerraron
-  let q = supabase.from('lista_espera').select('id, fecha, hora, personas, ubicacion, ubicacion_ofrecida, nombre, telefono, estado, token, anotada_en, vence_en, nota, sucursal_id').eq('negocio_id', negocio.id).gte('fecha', hoy).order('fecha').order('anotada_en').limit(500)
+  let q = supabase.from('lista_espera').select('id, fecha, hora, personas, ubicacion, ubicacion_ofrecida, nombre, telefono, estado, token, anotada_en, vence_en, nota, sucursal_id').eq('negocio_id', negocio.id).neq('estado', 'pendiente').gte('fecha', hoy).order('fecha').order('anotada_en').limit(500)
   if (ctx.sede) q = q.eq('sucursal_id', ctx.sede.id)
   else if (!ctx.sinRestriccionSede) q = q.in('sucursal_id', ctx.sedes.map((s) => s.id))
   const [{ data: entradas }, { data: cfg }, { data: conLugar }, { data: ubic }] = await Promise.all([
     q,
-    supabase.from('lista_espera_config').select('envio, ventanas, dia_desde, dia_hasta, horas_urgente, vencimiento_min, vencimiento_urgente_min').eq('negocio_id', negocio.id).maybeSingle(),
+    supabase.from('lista_espera_config').select('envio, ventanas, dia_desde, dia_hasta, horas_urgente, vencimiento_min, vencimiento_urgente_min, whatsapp, origen').eq('negocio_id', negocio.id).maybeSingle(),
     admin.rpc('lista_espera_con_lugar', { p_negocio: negocio.id }),
     supabase.from('ubicaciones').select('nombre, sucursal_id').eq('negocio_id', negocio.id).eq('activo', true).order('orden').order('nombre'),
   ])
@@ -28,7 +28,7 @@ export default async function ListaEsperaPage() {
       entradas={((entradas ?? []) as EntradaEspera[]).map((e) => ({ ...e, hora: e.hora.slice(0, 5) }))}
       conLugar={(conLugar ?? []) as string[]} config={config} hoy={hoy} ahora={partes} zona={negocio.zona_horaria || 'America/Argentina/Buenos_Aires'}
       ubicaciones={[...new Set((ubic ?? []).filter((u) => !ctx.sede || !u.sucursal_id || u.sucursal_id === ctx.sede.id).map((u) => u.nombre as string).filter((n) => !/^cualquier/i.test(n)))]}
-      negocio={negocio.nombre} slug={negocio.slug} puedeEscribir={ctx.puedeEscribir} puedeAdministrar={ctx.puedeAdministrar}
+      negocio={negocio.nombre} slug={negocio.slug} whatsappLocal={String(ctx.sede?.whatsapp_nro || negocio.whatsapp_nro || '')} puedeEscribir={ctx.puedeEscribir} puedeAdministrar={ctx.puedeAdministrar}
     />
   )
 }

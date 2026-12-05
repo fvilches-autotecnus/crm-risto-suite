@@ -11,10 +11,10 @@ const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', '
 
 interface Props {
   entradas: EntradaEspera[]; conLugar: string[]; config: ConfigEspera; hoy: string; ahora: string; zona: string; ubicaciones: string[]
-  negocio: string; slug: string; puedeEscribir: boolean; puedeAdministrar: boolean
+  negocio: string; slug: string; puedeEscribir: boolean; puedeAdministrar: boolean; whatsappLocal: string
 }
 
-export default function ListaEsperaAdmin({ entradas, conLugar, config, hoy, ahora, zona, ubicaciones, negocio, slug, puedeEscribir, puedeAdministrar }: Props) {
+export default function ListaEsperaAdmin({ entradas, conLugar, config, hoy, ahora, zona, ubicaciones, negocio, slug, puedeEscribir, puedeAdministrar, whatsappLocal }: Props) {
   const router = useRouter()
   const [error, setError] = useState('')
   const [pendiente, start] = useTransition()
@@ -104,7 +104,7 @@ export default function ListaEsperaAdmin({ entradas, conLugar, config, hoy, ahor
       })}
 
       {puedeEscribir && <Agregar hoy={hoy} ubicaciones={ubicaciones} />}
-      {puedeAdministrar && <Configuracion key={JSON.stringify(config)} config={config} />}
+      {puedeAdministrar && <Configuracion key={JSON.stringify(config)} config={config} whatsappLocal={whatsappLocal} />}
     </div>
   )
 }
@@ -132,9 +132,9 @@ function Agregar({ hoy, ubicaciones }: { hoy: string; ubicaciones: string[] }) {
   )
 }
 
-function Configuracion({ config }: { config: ConfigEspera }) {
+function Configuracion({ config, whatsappLocal }: { config: ConfigEspera; whatsappLocal: string }) {
   const router = useRouter()
-  const [c, setC] = useState({ dia_desde: config.dia_desde, dia_hasta: config.dia_hasta, horas_urgente: config.horas_urgente, vencimiento_min: config.vencimiento_min, vencimiento_urgente_min: config.vencimiento_urgente_min,
+  const [c, setC] = useState({ whatsapp: config.whatsapp ?? '', origen: config.origen, dia_desde: config.dia_desde, dia_hasta: config.dia_hasta, horas_urgente: config.horas_urgente, vencimiento_min: config.vencimiento_min, vencimiento_urgente_min: config.vencimiento_urgente_min,
     ventanas: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), (config.ventanas[String(d)] ?? []).map((f) => f.join('-')).join(', ')])) as Record<string, string> })
   const [msg, setMsg] = useState('')
   const [pendiente, start] = useTransition()
@@ -145,6 +145,18 @@ function Configuracion({ config }: { config: ConfigEspera }) {
       <summary className="cursor-pointer font-bold">Configuración</summary>
       <div className="mt-3 space-y-3">
         <p className="text-rs-muted">Por ahora los avisos se mandan a mano (botón “Avisar por WhatsApp”). El envío automático por la API oficial se activa cuando el local tenga su número y plantilla.</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="le_cfg_wa">WhatsApp que recibe las inscripciones</label>
+            <input id="le_cfg_wa" className="input w-full" inputMode="tel" placeholder={whatsappLocal || 'Ej. 5493415551234'} value={c.whatsapp} onChange={(e) => setC({ ...c, whatsapp: e.target.value })} />
+            <p className="mt-1 text-xs text-rs-muted">Vacío = el del local. Ese número tiene que tener un bot que registre las solicitudes de reserva.</p>
+          </div>
+          <div>
+            <label className="label" htmlFor="le_cfg_origen">Origen que queda en la reserva</label>
+            <input id="le_cfg_origen" className="input w-full" maxLength={40} value={c.origen} onChange={(e) => setC({ ...c, origen: e.target.value })} />
+            <p className="mt-1 text-xs text-rs-muted">Se ve como “Campaña” en la reserva. No viaja en el link. Si la persona había entrado por un enlace de difusión, queda ese.</p>
+          </div>
+        </div>
         <div className="grid gap-2 sm:grid-cols-3">
           {num('Vencimiento del link (minutos)', 'vencimiento_min')}{num('Si la reserva es cercana (minutos)', 'vencimiento_urgente_min')}{num('Es cercana si faltan hasta (horas)', 'horas_urgente')}
           {hora('El plazo corre desde', 'dia_desde')}{hora('Hasta', 'dia_hasta')}

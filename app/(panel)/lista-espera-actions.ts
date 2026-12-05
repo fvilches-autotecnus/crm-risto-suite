@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { getContexto } from '@/lib/context'
 import { createAdminClient } from '@/lib/supabase/server'
 import { UUID } from '@/lib/validar'
+import { limpiarCampana } from '@/lib/promos'
 import { ERRORES_ESPERA, type ConfigEspera, type Franja } from '@/lib/lista-espera'
 
 export type Resultado = { ok: true } | { ok: false; error: string }
@@ -82,7 +83,10 @@ export async function guardarConfigEspera(c: Omit<ConfigEspera, 'envio' | 'venta
   const entre = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max
   const horas = Number(c.horas_urgente), venc = Number(c.vencimiento_min), urg = Number(c.vencimiento_urgente_min)
   if (!entre(horas, 0, 168) || !entre(venc, 5, 2880) || !entre(urg, 5, 1440)) return fail('Revisá las horas y los minutos')
-  const { error: e } = await createAdminClient().from('lista_espera_config').upsert({ negocio_id: ctx.negocio.id, ventanas, dia_desde: desde, dia_hasta: hasta, horas_urgente: horas, vencimiento_min: venc, vencimiento_urgente_min: urg, actualizado_en: new Date().toISOString() }, { onConflict: 'negocio_id' })
+  const whatsapp = String(c.whatsapp ?? '').replace(/\D/g, '')
+  if (whatsapp && (whatsapp.length < 10 || whatsapp.length > 15)) return fail('Revisá el WhatsApp: va con código de país y área, por ejemplo 5493415551234')
+  const origen = limpiarCampana(String(c.origen ?? '').trim().replace(/\s+/g, '-')) || 'lista-espera'
+  const { error: e } = await createAdminClient().from('lista_espera_config').upsert({ negocio_id: ctx.negocio.id, whatsapp: whatsapp || null, origen, ventanas, dia_desde: desde, dia_hasta: hasta, horas_urgente: horas, vencimiento_min: venc, vencimiento_urgente_min: urg, actualizado_en: new Date().toISOString() }, { onConflict: 'negocio_id' })
   refrescar()
   return e ? fail('No pudimos guardar la configuración.') : { ok: true }
 }

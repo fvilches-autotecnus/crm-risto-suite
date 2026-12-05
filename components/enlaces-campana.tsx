@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Copy, ExternalLink, Link2 } from 'lucide-react'
 import { useToast } from '@/components/feedback'
 import { limpiarCampana } from '@/lib/promos'
+import { ORIGEN_RESERVAS } from '@/lib/origen-reservas'
 
 export interface ResultadoEnlace { codigo: string; reservas: number; personas: number; pedidos: number; ventas: number }
 
@@ -26,7 +27,7 @@ export default function EnlacesCampana({ slug, sedes, tipos, conPedidos, resulta
   const codigo = limpiarCampana(sinTildes(nombre))
   const extra = `${sede ? `&sede=${sinTildes(sede)}` : ''}${tipo ? `&tipo=${tipo}` : ''}`
   const enlaces = codigo ? [
-    { id: 'reservas', titulo: 'Reservar', url: `${origen}/reservar/${slug}?c=${codigo}${extra}` },
+    { id: 'reservas', titulo: 'Reservar', url: ORIGEN_RESERVAS ? `${ORIGEN_RESERVAS}/${slug}?c=${codigo}${extra}` : `${origen}/reservar/${slug}?c=${codigo}${extra}` },
     ...(conPedidos ? [{ id: 'pedidos', titulo: 'Pedir', url: `${origen}/carta/${slug}?c=${codigo}` }] : []),
   ] : []
   const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); toast({ texto: 'Enlace copiado' }) } catch { toast({ tipo: 'error', texto: t }) } }

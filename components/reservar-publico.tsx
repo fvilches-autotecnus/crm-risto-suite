@@ -422,7 +422,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
                   </button>
                 )} />
                 {cfg.tolerancia_min && slots && slots.length > 0 && <p data-tolerancia className="mt-2 flex items-center gap-1.5 text-xs text-rs-muted"><Clock size={13} className="shrink-0" />Tolerancia: {cfg.tolerancia_min} minutos. Pasado ese tiempo desde el horario reservado, la mesa puede liberarse.</p>}
-                {listaEspera && slots && !cargandoSlots && <div className="mt-3"><AnotarseEspera slug={slug} sede={sedeId} tipo={tipo} fecha={fecha} personas={personas} ubicacion={ubicacion} ubicaciones={ubicaciones} slots={slots} variante={variante} /></div>}
+                {listaEspera && slots && !cargandoSlots && <div className="mt-3"><AnotarseEspera slug={slug} local={tituloSitio || cfg.titulo || nombre} campana={campana} sede={sedeId} tipo={tipo} fecha={fecha} personas={personas} ubicacion={ubicacion} ubicaciones={ubicaciones} slots={slots} variante={variante} /></div>}
                 {slots && slots.length === 0 && <p className="text-sm text-rs-muted">{tipos.length > 1 && tipoSel ? tr(`No hay horarios de “${tipoSel.label}” para este día. Probá con otro día o con otro tipo de reserva.`) : 'No hay horarios para este día.'}</p>}
               </>
             )}
