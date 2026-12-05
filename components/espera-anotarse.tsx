@@ -17,6 +17,7 @@ export default function AnotarseEspera({ slug, local, campana, sede, tipo, fecha
   const [cualquiera, setCualquiera] = useState(false)
   const [nombre, setNombre] = useState('')
   const [apellido, setApellido] = useState('')
+  const [observaciones, setObservaciones] = useState('')
   const [error, setError] = useState('')
   const [envio, setEnvio] = useState<{ url: string; codigo: string } | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -45,7 +46,7 @@ export default function AnotarseEspera({ slug, local, campana, sede, tipo, fecha
         <form className="mt-2 space-y-2" onSubmit={async (ev) => {
           ev.preventDefault(); if (enviando) return; setEnviando(true); setError('')
           const completo = unirNombre(nombre, apellido)
-          const r = await anotarListaEspera(slug, { sede, tipo, fecha, hora: horaElegida, ubicacion: lugar, personas, nombre: completo, campana }).catch(() => ({ ok: false as const, error: 'No pudimos anotarte. Revisá tu conexión y probá de nuevo.' }))
+          const r = await anotarListaEspera(slug, { sede, tipo, fecha, hora: horaElegida, ubicacion: lugar, personas, nombre: completo, observaciones, campana }).catch(() => ({ ok: false as const, error: 'No pudimos anotarte. Revisá tu conexión y probá de nuevo.' }))
           setEnviando(false)
           if (r.ok) setEnvio({ codigo: r.codigo, url: `https://wa.me/${r.whatsapp}?text=${encodeURIComponent(mensajeInscripcion({ local, codigo: r.codigo, nombre: completo, fecha, hora: horaElegida, personas }))}` })
           else setError(tr(r.error))
@@ -58,6 +59,7 @@ export default function AnotarseEspera({ slug, local, campana, sede, tipo, fecha
             <div><label className="label" htmlFor="le_nombre">Nombre *</label><input id="le_nombre" className="input w-full" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="given-name" required /></div>
             <div><label className="label" htmlFor="le_apellido">Apellido *</label><input id="le_apellido" className="input w-full" value={apellido} onChange={(e) => setApellido(e.target.value)} maxLength={60} autoComplete="family-name" required /></div>
           </div>
+          <div><label className="label" htmlFor="le_obs">Observaciones (opcional)</label><textarea id="le_obs" className="input w-full" rows={2} maxLength={400} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} /></div>
           {error && <p role="alert" className="text-rs-danger">{error}</p>}
           <button disabled={enviando} className="btn btn-primary w-full">{enviando ? 'Guardando…' : `Anotarme (${personas} ${personas === 1 ? 'persona' : 'personas'})`}</button>
           <p className="text-xs text-rs-muted">{tr('No te pedimos el teléfono: usamos el de tu WhatsApp. Anotarte no asegura la reserva.')}</p>

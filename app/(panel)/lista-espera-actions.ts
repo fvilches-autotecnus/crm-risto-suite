@@ -57,10 +57,10 @@ export async function cambiarEspera(id: string, accion: 'quitar' | 'liberar' | '
   return e ? fail('No pudimos guardar el cambio.') : { ok: true }
 }
 
-export async function agregarEspera(d: { fecha: string; hora: string; personas: number; ubicacion: string; nombre: string; telefono: string }): Promise<Resultado> {
+export async function agregarEspera(d: { fecha: string; hora: string; personas: number; ubicacion: string; nombre: string; telefono: string; observaciones: string }): Promise<Resultado> {
   const { ctx, error } = await permiso(); if (error) return fail(error)
   if (ctx.sedes.length > 0 && !ctx.sede) return fail('Elegí una sede arriba para anotar a alguien.')
-  const { data, error: e } = await createAdminClient().rpc('lista_espera_agregar', { p: { negocio_id: ctx.negocio.id, sede: ctx.sede?.id ?? '', fecha: d.fecha, hora: d.hora, personas: Math.trunc(Number(d.personas)), ubicacion: d.ubicacion, nombre: String(d.nombre).slice(0, 80), telefono: String(d.telefono).replace(/\D/g, '').slice(0, 20) } })
+  const { data, error: e } = await createAdminClient().rpc('lista_espera_agregar', { p: { negocio_id: ctx.negocio.id, sede: ctx.sede?.id ?? '', fecha: d.fecha, hora: d.hora, personas: Math.trunc(Number(d.personas)), ubicacion: d.ubicacion, nombre: String(d.nombre).slice(0, 80), telefono: String(d.telefono).replace(/\D/g, '').slice(0, 20), observaciones: String(d.observaciones ?? '').slice(0, 400) } })
   refrescar()
   const r = data as { ok?: boolean; error?: string } | null
   if (e || r?.ok !== true) return fail(ERRORES_ESPERA[String(r?.error)] ?? 'No pudimos anotar a la persona.')

@@ -21,7 +21,7 @@ export const ESTADOS_ESPERA: Record<EstadoEspera, { texto: string; clase: string
 
 export interface EntradaEspera {
   id: string; fecha: string; hora: string; personas: number; ubicacion: string | null; ubicacion_ofrecida: string | null; nombre: string; telefono: string
-  estado: EstadoEspera; token: string | null; anotada_en: string; vence_en: string | null; nota: string | null; sucursal_id: string | null
+  observaciones: string | null; estado: EstadoEspera; token: string | null; anotada_en: string; vence_en: string | null; nota: string | null; sucursal_id: string | null
 }
 
 export type Franja = [string, string]

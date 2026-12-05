@@ -87,6 +87,7 @@ export default function ListaEsperaAdmin({ entradas, conLugar, config, hoy, ahor
                     {e.estado === 'avisada' && e.vence_en ? ` · retenido${e.ubicacion_ofrecida ? ` en ${e.ubicacion_ofrecida}` : ''} hasta ${venceLocal(e.vence_en).slice(11)} h` : ''}
                     {e.nota ? ` · ${e.nota}` : ''}
                   </p>
+                  {e.observaciones && <p className="mt-0.5 text-xs"><span className="text-rs-muted">Observaciones:</span> {e.observaciones}</p>}
                   {puedeEscribir && activa && (
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {e.estado === 'esperando' && <button type="button" className={boton + (hay ? ' btn-primary' : '')} disabled={pendiente || !hay} title={hay ? undefined : 'Todavía no hay lugar para este grupo'} onClick={() => avisar(e)}><MessageCircle size={14} />Avisar por WhatsApp</button>}
@@ -111,7 +112,7 @@ export default function ListaEsperaAdmin({ entradas, conLugar, config, hoy, ahor
 
 function Agregar({ hoy, ubicaciones }: { hoy: string; ubicaciones: string[] }) {
   const router = useRouter()
-  const vacio = { fecha: hoy, hora: '21:00', personas: 2, ubicacion: '', nombre: '', telefono: '' }
+  const vacio = { fecha: hoy, hora: '21:00', personas: 2, ubicacion: '', nombre: '', telefono: '', observaciones: '' }
   const [d, setD] = useState(vacio)
   const [msg, setMsg] = useState('')
   const [pendiente, start] = useTransition()
@@ -125,6 +126,7 @@ function Agregar({ hoy, ubicaciones }: { hoy: string; ubicaciones: string[] }) {
         <div><label className="label" htmlFor="le_f">Día</label><input id="le_f" type="date" min={hoy} className="input w-full" value={d.fecha} onChange={(e) => setD({ ...d, fecha: e.target.value })} required /></div>
         <div><label className="label" htmlFor="le_h">Horario</label><input id="le_h" type="time" className="input w-full" value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} required /></div>
         <div><label className="label" htmlFor="le_u">Ubicación</label><select id="le_u" className="input w-full" value={d.ubicacion} onChange={(e) => setD({ ...d, ubicacion: e.target.value })}><option value="">Cualquiera</option>{ubicaciones.map((u) => <option key={u}>{u}</option>)}</select></div>
+        <div className="sm:col-span-3"><label className="label" htmlFor="le_o">Observaciones (opcional)</label><input id="le_o" className="input w-full" maxLength={400} value={d.observaciones} onChange={(e) => setD({ ...d, observaciones: e.target.value })} /></div>
         <button className="btn btn-primary sm:col-span-3" disabled={pendiente}>Anotar</button>
         {msg && <p role="status" className="text-rs-muted sm:col-span-3">{msg}</p>}
       </form>

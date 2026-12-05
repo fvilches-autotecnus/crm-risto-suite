@@ -12,7 +12,7 @@ export default async function ListaEsperaPage() {
   const hoy = hoyEn(negocio.zona_horaria)
   const admin = createAdminClient()
   await admin.rpc('lista_espera_actualizar', { p_negocio: negocio.id })   // vencimientos y turnos que ya cerraron
-  let q = supabase.from('lista_espera').select('id, fecha, hora, personas, ubicacion, ubicacion_ofrecida, nombre, telefono, estado, token, anotada_en, vence_en, nota, sucursal_id').eq('negocio_id', negocio.id).neq('estado', 'pendiente').gte('fecha', hoy).order('fecha').order('anotada_en').limit(500)
+  let q = supabase.from('lista_espera').select('id, fecha, hora, personas, ubicacion, ubicacion_ofrecida, nombre, telefono, estado, token, anotada_en, vence_en, nota, sucursal_id, observaciones').eq('negocio_id', negocio.id).neq('estado', 'pendiente').gte('fecha', hoy).order('fecha').order('anotada_en').limit(500)
   if (ctx.sede) q = q.eq('sucursal_id', ctx.sede.id)
   else if (!ctx.sinRestriccionSede) q = q.in('sucursal_id', ctx.sedes.map((s) => s.id))
   const [{ data: entradas }, { data: cfg }, { data: conLugar }, { data: ubic }] = await Promise.all([
