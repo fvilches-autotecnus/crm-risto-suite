@@ -1,10 +1,10 @@
 import Link from 'next/link'
-import { Armchair, BookOpen, Cake, CalendarCheck, Clapperboard, CornerUpRight, Gift, Megaphone, MessageCircleQuestion, MessagesSquare, ShoppingBag, Star, Ticket, Users, BarChart3, Sparkles } from 'lucide-react'
+import { Armchair, BookOpen, Cake, CalendarCheck, Clapperboard, CornerUpRight, Gift, Megaphone, MessageCircleQuestion, MessagesSquare, ShoppingBag, Star, Ticket, Users, BarChart3, Sparkles, Hourglass } from 'lucide-react'
 import { MODULOS, type ModulosActivos } from '@/lib/modulos'
 
 import { TZ_AR, zonaOk } from '@/lib/fechas'
-const ICONOS = { reservas: CalendarCheck, mesas: Armchair, shows: Clapperboard, carta: BookOpen, pedidos: ShoppingBag, clientes: Users, consultas: MessageCircleQuestion, cumpleanos: Cake, vouchers: Ticket, resenas: Star, fidelizacion: Gift, campanas: Megaphone, metricas: BarChart3, resumen: Sparkles, derivadas: CornerUpRight, conversaciones: MessagesSquare }
-const RUTAS: Record<string, string> = { reservas: '/reservas', mesas: '/mesas', shows: '/shows', carta: '/carta', pedidos: '/pedidos', clientes: '/clientes', consultas: '/consultas', cumpleanos: '/cumpleanos', vouchers: '/vouchers', resenas: '/resenas', fidelizacion: '/fidelizacion', campanas: '/campanas', metricas: '/metricas', resumen: '/resumen', derivadas: '/derivadas', conversaciones: '/conversaciones' }
+const ICONOS = { lista_espera: Hourglass, reservas: CalendarCheck, mesas: Armchair, shows: Clapperboard, carta: BookOpen, pedidos: ShoppingBag, clientes: Users, consultas: MessageCircleQuestion, cumpleanos: Cake, vouchers: Ticket, resenas: Star, fidelizacion: Gift, campanas: Megaphone, metricas: BarChart3, resumen: Sparkles, derivadas: CornerUpRight, conversaciones: MessagesSquare }
+const RUTAS: Record<string, string> = { lista_espera: '/lista-espera', reservas: '/reservas', mesas: '/mesas', shows: '/shows', carta: '/carta', pedidos: '/pedidos', clientes: '/clientes', consultas: '/consultas', cumpleanos: '/cumpleanos', vouchers: '/vouchers', resenas: '/resenas', fidelizacion: '/fidelizacion', campanas: '/campanas', metricas: '/metricas', resumen: '/resumen', derivadas: '/derivadas', conversaciones: '/conversaciones' }
 
 function saludo(zona: string): string {
   const h = Number(new Intl.DateTimeFormat('es-AR', { timeZone: zonaOk(zona), hour: 'numeric', hour12: false }).format(new Date())) % 24

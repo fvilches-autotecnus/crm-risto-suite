@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, Scale, MessageCircleQuestion, MessagesSquare, PauseCircle, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon } from 'lucide-react'
+import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, Scale, MessageCircleQuestion, MessagesSquare, PauseCircle, Hourglass, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon } from 'lucide-react'
 
 interface Tab { href: string; label: string; icon: LucideIcon; modulo?: string }
 
@@ -12,6 +12,7 @@ const TABS: Tab[] = [
   { href: '/', label: 'Inicio', icon: LayoutGrid },
   { href: '/resumen', label: 'Resumen', icon: Sparkles, modulo: 'resumen' },
   { href: '/reservas', label: 'Reservas', icon: CalendarCheck, modulo: 'reservas' },
+  { href: '/lista-espera', label: 'Lista de espera', icon: Hourglass, modulo: 'lista_espera' },
   { href: '/mesas', label: 'Salón', icon: Armchair, modulo: 'mesas' },
   { href: '/shows', label: 'Shows', icon: Clapperboard, modulo: 'shows' },
   { href: '/pedidos', label: 'Pedidos', icon: ShoppingBag, modulo: 'pedidos' },
@@ -34,7 +35,7 @@ const TABS: Tab[] = [
 
 // Grupos: arriba se elige el tema y abajo se ven sus pestañas. Un grupo sin pestañas visibles para el negocio o el rol no aparece.
 const GRUPOS: { id: string; label: string; icon: LucideIcon; hrefs: string[] }[] = [
-  { id: 'operacion', label: 'Operación', icon: ClipboardList, hrefs: ['/', '/reservas', '/mesas', '/pedidos', '/shows', '/carta', '/derivadas', '/consultas', '/pausados'] },
+  { id: 'operacion', label: 'Operación', icon: ClipboardList, hrefs: ['/', '/reservas', '/lista-espera', '/mesas', '/pedidos', '/shows', '/carta', '/derivadas', '/consultas', '/pausados'] },
   { id: 'clientes', label: 'Clientes y marketing', icon: Users, hrefs: ['/clientes', '/cumpleanos', '/vouchers', '/fidelizacion', '/campanas', '/resenas'] },
   { id: 'analisis', label: 'Análisis', icon: BarChart3, hrefs: ['/resumen', '/metricas'] },
   { id: 'bot', label: 'Bot y WhatsApp', icon: Bot, hrefs: ['/conversaciones', '/conexion'] },

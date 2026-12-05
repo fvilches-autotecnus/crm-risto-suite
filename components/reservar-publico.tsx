@@ -24,6 +24,7 @@ import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
 import { conCodigo, type CodigoError } from '@/lib/codigos-error'
 import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
+import AnotarseEspera from '@/components/espera-anotarse'
 
 type Cfg = Props['cfg']
 interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }
@@ -34,6 +35,8 @@ interface Props {
   sinWhatsappNegocio?: boolean
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
   variante?: Variante
+  /** Módulo "Lista de espera": con horarios completos se ofrece anotarse. */
+  listaEspera?: boolean
 }
 
 const sumarDias = (iso: string, d: number) => new Date(new Date(iso + 'T12:00:00Z').getTime() + d * 86400000).toISOString().slice(0, 10)
@@ -77,7 +80,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo' }: Props) {
+export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -419,6 +422,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
                   </button>
                 )} />
                 {cfg.tolerancia_min && slots && slots.length > 0 && <p data-tolerancia className="mt-2 flex items-center gap-1.5 text-xs text-rs-muted"><Clock size={13} className="shrink-0" />Tolerancia: {cfg.tolerancia_min} minutos. Pasado ese tiempo desde el horario reservado, la mesa puede liberarse.</p>}
+                {listaEspera && slots && !cargandoSlots && <div className="mt-3"><AnotarseEspera slug={slug} sede={sedeId} tipo={tipo} fecha={fecha} personas={personas} ubicacion={ubicacion} ubicaciones={ubicaciones} slots={slots} variante={variante} /></div>}
                 {slots && slots.length === 0 && <p className="text-sm text-rs-muted">{tipos.length > 1 && tipoSel ? tr(`No hay horarios de “${tipoSel.label}” para este día. Probá con otro día o con otro tipo de reserva.`) : 'No hay horarios para este día.'}</p>}
               </>
             )}
