@@ -56,7 +56,7 @@ export function mensajeEspera(d: { nombre: string; local: string; fecha: string;
 }
 
 export const ERRORES_ESPERA: Record<string, string> = {
-  sin_whatsapp: 'Este local todavía no tiene un WhatsApp para la lista de espera.', no_disponible: 'La lista de espera no está disponible.', datos_invalidos: 'Revisá los datos.', personas_invalidas: 'Esa cantidad de personas no está permitida.',
+  sin_whatsapp: 'Este local todavía no tiene un WhatsApp para la lista de espera.', no_disponible: 'La lista de espera no está disponible.', datos_invalidos: 'Revisá los datos.', personas_invalidas: 'Esa cantidad de personas no está permitida.', personas_orden_llegada: 'Para esa cantidad de personas no tomamos reserva: podés acercarte por orden de llegada.',
   falta_nombre: 'Escribí tu nombre.', telefono_invalido: 'Revisá el teléfono: va con el código de área, sin 0 ni 15.', horario_invalido: 'Ese horario no está disponible.',
   ubicacion_invalida: 'Elegí una ubicación.', cerrado: 'Ya cerraron las reservas de ese turno.', hay_lugar: 'Todavía hay lugar en otra ubicación: elegí “cualquier ubicación” y reservá directamente.',
   ya_anotado: 'Ya estás en la lista para ese horario.', demasiadas: 'Hay demasiadas anotaciones seguidas. Probá más tarde.', sin_lugar: 'No hay lugar para ese grupo en este momento.',

@@ -173,6 +173,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   // horarios: se vuelven a pedir cuando cambia el día, la cantidad de personas, la ubicación o la sede
   useEffect(() => {
     if (!listo) return
+    if (cfg.personas_sin_reserva.includes(personas)) { setSlots(null); setTurnos([]); setErrorSlots(null); setCargandoSlots(false); return }   // esa cantidad no se reserva: se atiende por orden de llegada
     let vivo = true
     setCargandoSlots(true); setErrorSlots(null)
     const t = setTimeout(async () => {
@@ -185,7 +186,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
       setHora((h) => (r.slots.some((s) => s.hora === h && s.disponible) ? h : ''))
     }, 250)
     return () => { vivo = false; clearTimeout(t) }
-  }, [slug, fecha, personas, ubicacion, sedeId, listo, tipo])
+  }, [slug, fecha, personas, ubicacion, sedeId, listo, tipo, cfg.personas_sin_reserva])
 
   // plano: cuando se eligió horario y la persona quiere elegir mesa
   useEffect(() => {
@@ -378,6 +379,9 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
               </div>
             </div>
           </div>
+          {cfg.personas_sin_reserva.includes(personas) && (
+            <div data-orden-llegada role="status" className="rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{tr('Para este caso en particular no tomamos reserva: podés acercarte por orden de llegada y se te va a asignar una mesa.')}</div>
+          )}
           {avisosCierre.length > 0 && (
             <div data-avisos-cierre role="note" className="rounded-md bg-rs-warn/10 px-3 py-2 text-xs text-rs-warn">
               <p className="font-semibold">Avisos del local</p>

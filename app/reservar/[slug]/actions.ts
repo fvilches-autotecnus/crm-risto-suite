@@ -44,7 +44,7 @@ export async function consultarPlano(slug: string, fecha: string, hora: string, 
 export interface DatosReservaWeb { cumple_dia?: string; cumple_mes?: string; cumple_anio?: string; sede?: string; fecha: string; hora: string; personas: number; ubicacion: string; tipo: string; nombre: string; telefono?: string; observaciones: string; mesas: string[]; web?: string; /** Promo elegida (id), si el tipo tiene promos. */ opcion?: string; /** Código de campaña del enlace (?c=…). */ campana?: string }
 
 const MENSAJES: Record<string, string> = {
-  sitio_apagado: 'Este sitio de reservas no está disponible.', personas_invalidas: 'La cantidad de personas no está permitida.', falta_nombre: 'Escribí tu nombre.',
+  sitio_apagado: 'Este sitio de reservas no está disponible.', personas_invalidas: 'La cantidad de personas no está permitida.', personas_orden_llegada: 'Para este caso en particular no tomamos reserva: podés acercarte por orden de llegada y se te va a asignar una mesa.', falta_nombre: 'Escribí tu nombre.',
   cumple_invalido: 'Revisá el cumpleaños: tiene que tener día y mes válidos, y si ponés el año, que sea una fecha real (o dejalo vacío).', tipo_no_disponible: 'Ese tipo de reserva no está disponible ese día. Elegí otro o cambiá el día.', falta_sede: 'Elegí en qué sede querés reservar.', sin_whatsapp: 'Este sitio todavía no está habilitado. Escribinos por WhatsApp.', tipo_invalido: 'Elegí un tipo de reserva.', falta_opcion: 'Elegí una de las promos para seguir.', opcion_invalida: 'Esa promo ya no está disponible. Elegí otra.', ubicacion_invalida: 'Elegí una ubicación.',
   horario_no_disponible: 'Ese horario ya no está disponible. Elegí otro.', mesa_invalida: 'Alguna mesa ya no está disponible. Volvé a elegir.', mesas_fijas_no_se_juntan: 'Las mesas fijas no se pueden juntar.',
   mesa_no_apta: 'Las mesas elegidas no son para esa cantidad de personas.', mesa_ocupada: 'Alguna de las mesas ya fue reservada. Elegí otra.', eleccion_no_permitida: 'Por ahora no se puede elegir mesa: un asesor la va a elegir por vos.',
@@ -77,7 +77,7 @@ export async function crearReservaPublica(slug: string, d: DatosReservaWeb): Pro
 const CODIGO_G = /^[a-z0-9]{6,20}$/i
 const MENSAJES_ACCION: Record<string, string> = {
   reserva_no_encontrada: 'No encontramos esa reserva. Revisá el link.', reserva_no_modificable: 'Esta reserva ya no se puede cambiar por acá (está cancelada o ya pasó).',
-  sin_cambios: 'Elegí algo distinto a lo que ya tenés para modificar.', personas_invalidas: 'Esa cantidad de personas no está permitida.', horario_invalido: 'Ese horario no está disponible.',
+  sin_cambios: 'Elegí algo distinto a lo que ya tenés para modificar.', personas_invalidas: 'Esa cantidad de personas no está permitida.', personas_orden_llegada: 'Para esa cantidad de personas no tomamos reserva: podés acercarte por orden de llegada.', horario_invalido: 'Ese horario no está disponible.',
   sin_lugar: 'Ya no hay lugar en ese horario. Elegí otro.', modificacion_no_disponible: 'Por ahora esta reserva solo se puede cancelar por acá.', datos_invalidos: 'Revisá los datos.',
   eleccion_no_permitida: 'En esta sede no se puede elegir mesa: la asigna el local.', mesa_invalida: 'Alguna mesa ya no está disponible. Volvé a elegir.', mesas_fijas_no_se_juntan: 'Las mesas fijas no se juntan.', mesa_no_apta: 'Las mesas elegidas no son para esa cantidad de personas.', mesa_ocupada: 'Alguna mesa ya fue reservada. Elegí otra.',
   ubicacion_invalida: 'Esa ubicación no está disponible.', tipo_no_disponible: 'Ese tipo de reserva no está disponible ese día.',
