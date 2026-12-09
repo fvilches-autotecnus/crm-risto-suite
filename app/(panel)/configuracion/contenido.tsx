@@ -323,7 +323,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
 
         {hay.tipos && (
           <Seccion id="tipos" i={n++} titulo="Tipos de reserva" texto="Los tipos que se ofrecen al cargar una reserva y en el sitio de reservas (Común, Cumpleaños, Cena show…). Cambiás el nombre, el orden y cuáles están activos.">
-            <div className="mt-3">{sedeAmb ? <ConfigTiposSede key={sedeAmb.id} sedeId={sedeAmb.id} base={filasTipos.filter((t) => !t.sinConfigurar)} overrides={ovSede?.tipos ?? {}} hoy={hoy} turnos={nombresTurnosSede} /> : <ConfigTiposReserva inicial={filasTipos} hoy={hoy} turnos={nombresTurnosNegocio} />}</div>
+            <div className="mt-3">{sedeAmb ? <ConfigTiposSede key={sedeAmb.id} sedeId={sedeAmb.id} base={filasTipos.filter((t) => !t.sinConfigurar && (t.activo || t.usos === 0))}   /* los desactivados con reservas (historial) no se muestran por sede */ overrides={ovSede?.tipos ?? {}} hoy={hoy} turnos={nombresTurnosSede} /> : <ConfigTiposReserva inicial={filasTipos} hoy={hoy} turnos={nombresTurnosNegocio} />}</div>
             {!sedeAmb && promosTipos.length > 0 && <ConfigPromosReserva inicial={promosTipos} />}
           </Seccion>
         )}
