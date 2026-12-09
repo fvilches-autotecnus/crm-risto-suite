@@ -1,4 +1,5 @@
 import 'server-only'
+import { SLUG_DEMO } from '@/lib/demo'
 import type { Contexto } from '@/lib/context'
 import { createAdminClient } from '@/lib/supabase/server'
 import { resolverModulos } from '@/lib/modulos'
@@ -133,7 +134,7 @@ export async function cargarSemaforo(ctx: Contexto): Promise<FilaSemaforo[]> {
   const admin = createAdminClient()
   const desde = new Date(Date.now() - DIAS_ACTIVIDAD * 86_400_000).toISOString()
   const [{ data: negocios }, { data: webs }, { data: sedesDb }] = await Promise.all([
-    admin.from('negocios').select('id, nombre, slug, activo, whatsapp_nro, modulos').order('nombre'),
+    admin.from('negocios').select('id, nombre, slug, activo, whatsapp_nro, modulos').neq('slug', SLUG_DEMO).order('nombre'),   // el negocio de la demo (/demo) no es un cliente
     admin.from('reservas_web_config').select('negocio_id, activo, modo_prueba, sin_whatsapp'),
     admin.from('sucursales').select('id, negocio_id, nombre, whatsapp_nro').eq('activa', true).order('orden').order('nombre'),
   ])

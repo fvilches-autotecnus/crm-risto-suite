@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, CalendarDays, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, Scale, MessageCircleQuestion, MessagesSquare, PauseCircle, Hourglass, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon } from 'lucide-react'
+import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, CalendarDays, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, Scale, MessageCircleQuestion, MessagesSquare, MonitorSmartphone, PauseCircle, Hourglass, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon } from 'lucide-react'
 
 interface Tab { href: string; label: string; icon: LucideIcon; modulo?: string }
 
@@ -42,7 +42,7 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; hrefs: string[] }[]
   { id: 'bot', label: 'Bot y WhatsApp', icon: Bot, hrefs: ['/conversaciones', '/conexion'] },
 ]
 const SUELTAS = ['/configuracion', '/ayuda']   // siempre a la derecha, no pertenecen a un solo tema
-const PLATAFORMA: Tab[] = [{ href: '/comparar', label: 'Comparar', icon: Scale }, { href: '/interacciones', label: 'Interacciones', icon: Inbox }, { href: '/administracion', label: 'Administración', icon: Building2 }]   // solo superadmin
+const PLATAFORMA: Tab[] = [{ href: '/comparar', label: 'Comparar', icon: Scale }, { href: '/interacciones', label: 'Interacciones', icon: Inbox }, { href: '/administracion', label: 'Administración', icon: Building2 }, { href: '/demo', label: 'Demo', icon: MonitorSmartphone }]   // solo superadmin
 
 interface Grupo { id: string; label: string; icon: LucideIcon; tabs: Tab[] }
 

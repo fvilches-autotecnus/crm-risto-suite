@@ -1,4 +1,5 @@
 import 'server-only'
+import { SLUG_DEMO } from '@/lib/demo'
 import type { getContexto, Negocio, Sede } from '@/lib/context'
 import { sumarDias } from '@/lib/fechas'
 import { cargarPedidos, cargarReservas, diasEntre } from '@/lib/metricas-datos'
@@ -57,7 +58,7 @@ export interface Fila {
 
 /** Negocios o sedes que tienen sentido comparar para la sección elegida. */
 export async function cargarEntidades(ctx: Ctx, vista: Vista, seccion: Seccion): Promise<Entidad[]> {
-  const conModulo = ctx.negocios.filter((n) => resolverModulos(n.modulos as Record<string, unknown>)[seccion])
+  const conModulo = ctx.negocios.filter((n) => n.slug !== SLUG_DEMO && resolverModulos(n.modulos as Record<string, unknown>)[seccion])   // el negocio de la demo (/demo) no entra en las comparaciones
   if (vista === 'negocios') return conModulo.map((n) => ({ id: n.id, nombre: n.nombre, negocio: n, sede: null }))
   const { data } = await ctx.supabase.from('sucursales').select('id, negocio_id, nombre, activa').eq('activa', true).in('negocio_id', conModulo.map((n) => n.id)).order('orden').order('nombre')
   const sedes = (data ?? []) as (Sede & { negocio_id: string })[]
