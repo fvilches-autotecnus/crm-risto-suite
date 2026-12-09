@@ -15,7 +15,7 @@ import { MapPin } from 'lucide-react'
 import { avisoCapacidadMinima } from '@/lib/capacidad-minima'
 import { bloqueoPorCapacidad, conBloqueos } from '@/lib/mesas'
 import { HorariosAgrupados } from '@/components/horarios-agrupados'
-import { limpiarCampana, resumenPromoElegida, textoPrecioPromo, totalPromo } from '@/lib/promos'
+import { descuentoPct, limpiarCampana, precioPromoEn, resumenPromoElegida, textoPrecioPromo, totalPromo } from '@/lib/promos'
 import { cuandoTexto, type TurnoPublico } from '@/lib/turnos-web'
 import { TarjetaShow } from '@/components/tarjeta-show'
 import { showEnTurno, type ShowWeb } from '@/lib/shows'
@@ -121,7 +121,8 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   const [opcion, setOpcion] = useState('')
   const [campana, setCampana] = useState('')
   const tipoSel = tipos.find((t) => t.value === tipo)
-  const promos = tipoSel?.opciones ?? []
+  // precio de cada promo para el día elegido: si ese día tiene precio especial, se muestra como descuento frente al de lista
+  const promos = (tipoSel?.opciones ?? []).map((p) => { const e = precioPromoEn(p, fecha); return { ...p, precio: e.precio, lista: e.lista, especial: e.especial, motivo: e.motivo, desde: e.desde, hasta: e.hasta } })
   const promoElegida = promos.find((p) => p.id === opcion) ?? null
   const textoPromo = (p: PromoWeb) => (p.precio === null ? null : `${textoPrecioPromo({ precio: p.precio, modo_precio: p.modo })}${p.modo === 'persona' ? ` · $ ${(totalPromo({ precio: p.precio, modo_precio: p.modo }, personas) ?? 0).toLocaleString('es-AR')} para ${personas}` : ''}`)
   useEffect(() => { setOpcion('') }, [tipo])
@@ -420,7 +421,14 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
                         className={'rounded-rs-lg border p-3 text-left transition ' + (opcion === p.id ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}>
                         <span className="block font-semibold">{p.nombre}</span>
                         {p.descripcion && <span className="mt-0.5 block whitespace-pre-line text-xs text-rs-muted">{p.descripcion}</span>}
-                        <span className="mt-1 block text-sm font-semibold text-rs-lime">{p.precio === null ? 'Precio a consultar' : textoPromo(p)}</span>
+                        {p.especial && p.precio !== null && (
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            {p.lista !== null && descuentoPct(p.precio, p.lista) > 0 && <><span className="text-rs-muted line-through">{textoPrecioPromo({ precio: p.lista, modo_precio: p.modo })}</span><span className="rounded-full bg-rs-warn/15 px-2 py-0.5 font-bold text-rs-warn">-{descuentoPct(p.precio, p.lista)}% OFF</span></>}
+                            <span className="rounded-full bg-rs-lime/15 px-2 py-0.5 font-semibold text-rs-lime">{p.motivo || 'Precio especial'}</span>
+                          </span>
+                        )}
+                        <span className={'block text-sm font-semibold text-rs-lime' + (p.especial ? '' : ' mt-1')}>{p.precio === null ? 'Precio a consultar' : textoPromo(p)}</span>
+                        {p.especial && p.precio !== null && <span className="mt-0.5 block text-[11px] font-semibold text-rs-warn">{p.desde && p.desde === p.hasta ? 'Precio especial solo para este día' : p.hasta ? `Precio especial hasta el ${p.hasta.slice(8)}/${p.hasta.slice(5, 7)}` : ''}</span>}
                       </button>
                     ))}
                   </div>

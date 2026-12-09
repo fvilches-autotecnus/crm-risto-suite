@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
-import { guardarPromosReserva, type PromoEntrada } from '@/app/(panel)/promos-actions'
+import { guardarPromosReserva, type PrecioEspecialEntrada, type PromoEntrada } from '@/app/(panel)/promos-actions'
+import { FechaInput } from '@/components/inputs'
 import { EstadoGuardado, useAutoGuardar } from '@/components/estado-guardado'
 
 export interface TipoConPromos { clave: string; etiqueta: string; descripcion: string; promos: PromoEntrada[] }
@@ -15,10 +16,11 @@ export default function ConfigPromosReserva({ inicial }: { inicial: TipoConPromo
   const [tipos, setTipos] = useState<TipoConPromos[]>(inicial)
   const cambiarTipo = (i: number, c: Partial<TipoConPromos>) => setTipos((ts) => ts.map((t, k) => (k === i ? { ...t, ...c } : t)))
   const cambiarPromo = (i: number, j: number, c: Partial<PromoEntrada>) => cambiarTipo(i, { promos: tipos[i].promos.map((p, k) => (k === j ? { ...p, ...c } : p)) })
+  const cambiarEspecial = (i: number, j: number, k: number, c: Partial<PrecioEspecialEntrada>) => cambiarPromo(i, j, { especiales: (tipos[i].promos[j].especiales ?? []).map((e, m) => (m === k ? { ...e, ...c } : e)) })
   const mover = (i: number, j: number, d: -1 | 1) => { const ps = [...tipos[i].promos]; const k = j + d; if (k < 0 || k >= ps.length) return; [ps[j], ps[k]] = [ps[k], ps[j]]; cambiarTipo(i, { promos: ps }) }
-  const agregar = (i: number) => cambiarTipo(i, { promos: [...tipos[i].promos, { id: crypto.randomUUID(), nombre: '', descripcion: '', precio: '', modo_precio: 'persona', activa: true }] })
+  const agregar = (i: number) => cambiarTipo(i, { promos: [...tipos[i].promos, { id: crypto.randomUUID(), nombre: '', descripcion: '', precio: '', modo_precio: 'persona', activa: true, especiales: [] }] })
   // un tipo cuyo nombre de promo todavía está vacío no se manda (así el guardado automático no marca error mientras se lo completa)
-  const { estado, error } = useAutoGuardar(JSON.stringify(tipos), () => guardarPromosReserva(tipos.map((t) => ({ clave: t.clave, descripcion: t.descripcion, promos: t.promos.filter((p) => p.nombre.trim() !== '') }))))
+  const { estado, error } = useAutoGuardar(JSON.stringify(tipos), () => guardarPromosReserva(tipos.map((t) => ({ clave: t.clave, descripcion: t.descripcion, promos: t.promos.filter((p) => p.nombre.trim() !== '').map((p) => ({ ...p, especiales: (p.especiales ?? []).filter((e) => e.desde && e.precio.trim()) })) }))))
 
   return (
     <div className="mt-5 space-y-3 border-t border-rs-border pt-4" data-config-promos>
@@ -44,6 +46,26 @@ export default function ConfigPromosReserva({ inicial }: { inicial: TipoConPromo
                     <select id={`pm_${p.id}`} value={p.modo_precio} onChange={(e) => cambiarPromo(i, j, { modo_precio: e.target.value as PromoEntrada['modo_precio'] })} className="input w-full"><option value="persona">Por persona</option><option value="reserva">Por reserva</option></select></div>
                 </div>
                 <div><label className="label" htmlFor={`pi_${p.id}`}>Qué incluye</label><textarea id={`pi_${p.id}`} value={p.descripcion} onChange={(e) => cambiarPromo(i, j, { descripcion: e.target.value })} maxLength={400} rows={2} placeholder="Ej. Una picada para compartir y dos tragos por persona." className="input w-full" /></div>
+                <div className="space-y-2 rounded-md border border-dashed border-rs-border/60 p-2.5" data-especiales={j}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">Precios especiales por fecha</span>
+                    <button type="button" onClick={() => cambiarPromo(i, j, { especiales: [...(p.especiales ?? []), { desde: '', hasta: '', precio: '', tachado: '', motivo: '' }] })} className="btn btn-sm"><Plus size={13} /> Agregar fecha</button>
+                  </div>
+                  {(p.especiales ?? []).length === 0
+                    ? <p className="text-xs text-rs-muted">Sin precios especiales: siempre rige el precio de arriba. Agregá una fecha o un período para que ese día se cobre otro precio (el cliente ve el precio de lista tachado).</p>
+                    : (p.especiales ?? []).map((e, k) => (
+                      <div key={k} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+                        <div><label className="label" htmlFor={`pe_d_${p.id}_${k}`}>Desde</label><FechaInput id={`pe_d_${p.id}_${k}`} value={e.desde} onChange={(v) => cambiarEspecial(i, j, k, { desde: v })} /></div>
+                        <div><label className="label" htmlFor={`pe_h_${p.id}_${k}`}>Hasta (opcional)</label><FechaInput id={`pe_h_${p.id}_${k}`} value={e.hasta} min={e.desde || undefined} onChange={(v) => cambiarEspecial(i, j, k, { hasta: v })} /></div>
+                        <div><label className="label" htmlFor={`pe_p_${p.id}_${k}`}>Precio ($)</label><input id={`pe_p_${p.id}_${k}`} value={e.precio} onChange={(ev) => cambiarEspecial(i, j, k, { precio: ev.target.value })} inputMode="decimal" placeholder="Ej. 15000" className="input w-full" /></div>
+                        <div><label className="label" htmlFor={`pe_t_${p.id}_${k}`}>Precio tachado ($)</label><input id={`pe_t_${p.id}_${k}`} value={e.tachado ?? ''} onChange={(ev) => cambiarEspecial(i, j, k, { tachado: ev.target.value })} inputMode="decimal" placeholder={p.precio ? `Por defecto ${p.precio}` : 'Opcional'} className="input w-full" /></div>
+                        <div className="sm:col-span-5"><label className="label" htmlFor={`pe_m_${p.id}_${k}`}>Etiqueta de la oferta (opcional)</label><input id={`pe_m_${p.id}_${k}`} value={e.motivo} onChange={(ev) => cambiarEspecial(i, j, k, { motivo: ev.target.value })} maxLength={40} placeholder="Ej. Día del amigo · Últimos lugares" className="input w-full sm:w-96" /></div>
+                        <button type="button" onClick={() => cambiarPromo(i, j, { especiales: (p.especiales ?? []).filter((_, m) => m !== k) })} aria-label="Quitar este precio especial" className="btn btn-sm btn-danger"><Trash2 size={13} /></button>
+                        <hr className="border-rs-border/40 sm:col-span-5" />
+                      </div>
+                    ))}
+                  {(p.especiales ?? []).length > 0 && <p className="text-[11px] text-rs-muted">El precio es {p.modo_precio === 'persona' ? 'por persona' : 'por reserva'}, igual que el de lista. Sin “Hasta” rige solo ese día. El precio tachado es el que ve el cliente como precio anterior (si lo dejás vacío, el de lista); conviene que sea mayor que el especial. Las fechas no se pueden pisar.</p>}
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={p.activa} onChange={(e) => cambiarPromo(i, j, { activa: e.target.checked })} className="h-4 w-4 accent-[#c8e62b]" />Se ofrece</label>
                   <div className="flex gap-1.5">

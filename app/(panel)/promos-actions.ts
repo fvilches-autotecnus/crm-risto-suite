@@ -10,7 +10,8 @@ import type { ActionResult } from './actions'
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
 
-export interface PromoEntrada { id: string; nombre: string; descripcion: string; precio: string; modo_precio: ModoPrecio; activa: boolean }
+export interface PrecioEspecialEntrada { desde: string; hasta: string; precio: string; tachado?: string; motivo: string }
+export interface PromoEntrada { id: string; nombre: string; descripcion: string; precio: string; modo_precio: ModoPrecio; activa: boolean; especiales?: PrecioEspecialEntrada[] }
 export interface PromosTipoEntrada { clave: string; descripcion: string; promos: PromoEntrada[] }
 
 /** "15000", "15.000", "15.000,50", "$ 15000" → 15000 / 15000 / 15000.5 / 15000. Vacío = sin precio (a consultar). NaN si no se entiende. */
@@ -34,6 +35,7 @@ export async function guardarPromosReserva(tipos: PromosTipoEntrada[]): Promise<
   const { data: existentes } = await ctx.supabase.from('reserva_tipos').select('clave').eq('negocio_id', ctx.negocio.id)
   const claves = new Set((existentes ?? []).map((t) => t.clave as string))
   const vistos = new Set<string>()
+  const especialesFilas: { negocio_id: string; opcion_id: string; fecha_desde: string; fecha_hasta: string; precio: number; precio_tachado: number | null; motivo: string | null }[] = []
   const filas: { id: string; negocio_id: string; tipo_clave: string; nombre: string; descripcion: string | null; precio: number | null; modo_precio: ModoPrecio; activa: boolean; orden: number }[] = []
   for (const t of tipos) {
     if (!claves.has(t.clave)) continue   // un tipo que todavía no se guardó o ya no existe: se ignora
@@ -49,6 +51,20 @@ export async function guardarPromosReserva(tipos: PromosTipoEntrada[]): Promise<
       const precio = leerPrecio(p.precio)
       if (Number.isNaN(precio)) return fail(`El precio de “${nombre}” no es válido (ej. 15000)`)
       if (p.modo_precio !== 'persona' && p.modo_precio !== 'reserva') return fail(`El precio de “${nombre}” tiene que ser por persona o por reserva`)
+      // precios especiales por fecha: cada uno con su período (hasta vacío = solo ese día) y sin pisarse entre sí
+      const esp = (p.especiales ?? []).map((e) => ({ desde: String(e.desde ?? ''), hasta: String(e.hasta ?? '') || String(e.desde ?? ''), precio: leerPrecio(e.precio), tachado: leerPrecio(String(e.tachado ?? '')), motivo: String(e.motivo ?? '').trim() }))
+      if (esp.length > 30) return fail(`“${nombre}” puede tener hasta 30 precios especiales`)
+      for (const e of esp) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(e.desde) || !/^\d{4}-\d{2}-\d{2}$/.test(e.hasta) || Number.isNaN(Date.parse(e.desde)) || Number.isNaN(Date.parse(e.hasta))) return fail(`Hay una fecha no válida en los precios especiales de “${nombre}”`)
+        if (e.hasta < e.desde) return fail(`En “${nombre}”, un precio especial termina antes de empezar`)
+        if (e.precio === null || Number.isNaN(e.precio)) return fail(`En “${nombre}”, cada precio especial necesita un precio válido (ej. 15000)`)
+        if (Number.isNaN(e.tachado)) return fail(`En “${nombre}”, el precio tachado no es válido (ej. 20000)`)
+        if (e.tachado !== null && e.tachado <= e.precio) return fail(`En “${nombre}”, el precio tachado tiene que ser mayor que el precio especial`)
+        if (e.motivo.length > 40) return fail(`El motivo de un precio especial de “${nombre}” puede tener hasta 40 letras`)
+      }
+      const ordenadas = [...esp].sort((a, b) => a.desde.localeCompare(b.desde))
+      for (let k = 1; k < ordenadas.length; k++) if (ordenadas[k].desde <= ordenadas[k - 1].hasta) return fail(`En “${nombre}”, dos precios especiales se pisan en las fechas`)
+      for (const e of esp) especialesFilas.push({ negocio_id: ctx.negocio.id, opcion_id: p.id, fecha_desde: e.desde, fecha_hasta: e.hasta, precio: e.precio as number, precio_tachado: e.tachado, motivo: e.motivo || null })
       filas.push({ id: p.id, negocio_id: ctx.negocio.id, tipo_clave: t.clave, nombre, descripcion: String(p.descripcion ?? '').trim() || null, precio, modo_precio: p.modo_precio, activa: !!p.activa, orden: i })
     }
   }
@@ -59,6 +75,15 @@ export async function guardarPromosReserva(tipos: PromosTipoEntrada[]): Promise<
   if (filas.length) {
     const { error } = await ctx.supabase.from('reserva_tipo_opciones').upsert(filas, { onConflict: 'id' })
     if (error) return fail('No se pudieron guardar las promos')
+  }
+  // precios especiales de las promos que llegaron: se reemplazan por los de la pantalla
+  if (filas.length) {
+    const { error: eb } = await ctx.supabase.from('reserva_opcion_precios').delete().eq('negocio_id', ctx.negocio.id).in('opcion_id', filas.map((f) => f.id))
+    if (eb) return fail('No se pudieron guardar los precios especiales')
+    if (especialesFilas.length) {
+      const { error: ei } = await ctx.supabase.from('reserva_opcion_precios').insert(especialesFilas)
+      if (ei) return fail('No se pudieron guardar los precios especiales')
+    }
   }
   // las promos que se sacaron de la lista (solo de los tipos que llegaron)
   for (const t of tipos.filter((x) => claves.has(x.clave))) {

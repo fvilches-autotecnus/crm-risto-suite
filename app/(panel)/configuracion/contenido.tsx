@@ -189,13 +189,15 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     webTipos = filasTipos.filter((t) => t.activo).map((t) => ({ value: t.clave, label: t.etiqueta }))
     // promos de cada tipo (solo con el módulo "Promos de reservas" y en la configuración del negocio entero)
     if (ctx.modulosActivos.promos && !sedeAmb) {
-      const [{ data: descs }, { data: ops }] = await Promise.all([
+      const [{ data: descs }, { data: ops }, { data: precios }] = await Promise.all([
         supabase.from('reserva_tipos').select('clave, descripcion').eq('negocio_id', negocio.id),
         supabase.from('reserva_tipo_opciones').select('id, tipo_clave, nombre, descripcion, precio, modo_precio, activa').eq('negocio_id', negocio.id).order('orden'),
+        supabase.from('reserva_opcion_precios').select('opcion_id, fecha_desde, fecha_hasta, precio, precio_tachado, motivo').eq('negocio_id', negocio.id).order('fecha_desde'),
       ])
       promosTipos = catalogo.map((t) => ({
         clave: t.clave, etiqueta: t.etiqueta, descripcion: ((descs ?? []).find((d) => d.clave === t.clave)?.descripcion as string | null) ?? '',
-        promos: (ops ?? []).filter((o) => o.tipo_clave === t.clave).map((o) => ({ id: o.id as string, nombre: o.nombre as string, descripcion: (o.descripcion as string | null) ?? '', precio: o.precio === null ? '' : String(Number(o.precio)).replace('.', ','), modo_precio: o.modo_precio as 'persona' | 'reserva', activa: o.activa as boolean })),
+        promos: (ops ?? []).filter((o) => o.tipo_clave === t.clave).map((o) => ({ id: o.id as string, nombre: o.nombre as string, descripcion: (o.descripcion as string | null) ?? '', precio: o.precio === null ? '' : String(Number(o.precio)).replace('.', ','), modo_precio: o.modo_precio as 'persona' | 'reserva', activa: o.activa as boolean,
+          especiales: (precios ?? []).filter((x) => x.opcion_id === o.id).map((x) => ({ desde: x.fecha_desde as string, hasta: x.fecha_hasta as string, precio: String(Number(x.precio)).replace('.', ','), tachado: x.precio_tachado === null ? '' : String(Number(x.precio_tachado)).replace('.', ','), motivo: (x.motivo as string | null) ?? '' })) })),
       }))
     }
     const cuenta: Record<string, number> = {}

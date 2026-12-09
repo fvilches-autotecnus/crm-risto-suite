@@ -4,6 +4,18 @@
  */
 export type ModoPrecio = 'persona' | 'reserva'
 export interface PromoReserva { id: string; nombre: string; descripcion: string | null; precio: number | null; modo_precio: ModoPrecio; activa: boolean }
+/** Precio especial de una promo para un período (o un día: desde = hasta). Se muestra como descuento frente al precio de lista. */
+export interface PrecioEspecial { desde: string; hasta: string; precio: number; /** Precio que se muestra tachado; vacío = el de lista de la promo. */ tachado?: number | null; motivo: string | null }
+
+/** Precio de la promo para una fecha (AAAA-MM-DD): el especial que rija ese día o, si no hay, el de lista. Misma regla que app.precio_opcion en la base. */
+export function precioPromoEn(p: { precio: number | null; especiales?: PrecioEspecial[] }, fecha: string): { precio: number | null; lista: number | null; especial: boolean; motivo: string | null; desde: string | null; hasta: string | null } {
+  const e = (p.especiales ?? []).filter((x) => x.desde <= fecha && fecha <= x.hasta).sort((a, b) => b.desde.localeCompare(a.desde))[0]
+  return e ? { precio: e.precio, lista: e.tachado ?? p.precio, especial: true, motivo: e.motivo, desde: e.desde, hasta: e.hasta } : { precio: p.precio, lista: p.precio, especial: false, motivo: null, desde: null, hasta: null }
+}
+
+/** Porcentaje de descuento del precio especial frente al tachado (entero; 0 si no hay descuento real). */
+export const descuentoPct = (precio: number, lista: number) => (lista > 0 && precio < lista ? Math.round((1 - precio / lista) * 100) : 0)
+
 /** Lo que se guarda en reservas.opcion: la promo elegida con su precio de ese momento. */
 export interface PromoElegida { id: string; nombre: string; precio: number | null; modo: ModoPrecio; personas: number; total: number | null }
 
