@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { getContexto } from '@/lib/context'
 import { falloAlcance } from '@/lib/config-tecnica'
+import { limpiarRegla } from '@/lib/tipos-disponibilidad'
 import type { ActionResult } from './actions'
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
@@ -10,7 +11,7 @@ const fail = (error: string): ActionResult => ({ ok: false, error })
 const refrescar = (slug: string) => { revalidatePath(`/reservar/${slug}`) }
 
 /** Guarda el catálogo de tipos de reserva. `tipos` viene en el orden elegido. Un tipo que ya tiene reservas no se borra: se desactiva. */
-export async function guardarTiposReserva(tipos: { clave: string; etiqueta: string; activo: boolean; modo?: string; dias_semana?: number[]; fechas?: string[] }[]): Promise<ActionResult> {
+export async function guardarTiposReserva(tipos: { clave: string; etiqueta: string; activo: boolean; modo?: string; dias_semana?: number[]; fechas?: string[]; desde?: string | null; hasta?: string | null; fechas_extra?: string[]; fechas_excluidas?: string[] }[]): Promise<ActionResult> {
   const ctx = await getContexto()
   if (!ctx.puedeAdministrar) return fail('Solo dueños y administradores pueden cambiar los tipos de reserva')
   { const e = falloAlcance(ctx); if (e) return fail(e) }
@@ -22,19 +23,17 @@ export async function guardarTiposReserva(tipos: { clave: string; etiqueta: stri
     claves.add(t.clave)
     const e = String(t.etiqueta ?? '').trim()
     if (e.length < 1 || e.length > 40) return fail('El nombre de cada tipo va de 1 a 40 letras')
-    const modo = t.modo ?? 'siempre'
-    if (!['siempre', 'semana', 'fechas'].includes(modo)) return fail(`El tipo “${e}” tiene una disponibilidad no válida`)
-    if (modo === 'semana' && !(t.dias_semana ?? []).some((d) => Number.isInteger(d) && d >= 0 && d <= 6)) return fail(`Elegí los días de la semana del tipo “${e}”`)
-    if (modo === 'fechas' && !(t.fechas ?? []).some((f) => /^\d{4}-\d{2}-\d{2}$/.test(f))) return fail(`Agregá al menos una fecha al tipo “${e}”`)
-    if ((t.fechas ?? []).length > 120) return fail(`El tipo “${e}” tiene demasiadas fechas (máximo 120)`)
+    const r = limpiarRegla(t as Parameters<typeof limpiarRegla>[0], e); if (!r.ok) return fail(r.error)
   }
   if (!tipos.some((t) => t.activo)) return fail('Dejá al menos un tipo activo')
   const filas = tipos.map((t, i) => {
-    const modo = t.modo ?? 'siempre'
+    const r = limpiarRegla(t as Parameters<typeof limpiarRegla>[0], t.etiqueta)
+    if (!r.ok) throw new Error(r.error)   // ya se validó arriba
+    const g = r.regla, vacio = (l: string[]) => (l.length ? l : null)
     return {
-      negocio_id: ctx.negocio.id, clave: t.clave, etiqueta: t.etiqueta.trim(), activo: !!t.activo, orden: i, modo,
-      dias_semana: modo === 'semana' ? [...new Set((t.dias_semana ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : null,
-      fechas: modo === 'fechas' ? [...new Set((t.fechas ?? []).filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)))].sort() : null,
+      negocio_id: ctx.negocio.id, clave: t.clave, etiqueta: t.etiqueta.trim(), activo: !!t.activo, orden: i, modo: g.modo,
+      dias_semana: g.modo === 'semana' ? g.dias_semana : null, fechas: g.modo === 'fechas' ? g.fechas : null,
+      desde: g.desde, hasta: g.hasta, fechas_extra: vacio(g.fechas_extra), fechas_excluidas: vacio(g.fechas_excluidas),
     }
   })
   const { error } = await ctx.supabase.from('reserva_tipos').upsert(filas, { onConflict: 'negocio_id,clave' })

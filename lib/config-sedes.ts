@@ -1,6 +1,6 @@
 // Configuración propia de cada sede (tabla config_sedes). Lo que la sede no cambia lo hereda del negocio.
 
-export interface TipoSedeOv { activo?: boolean; modo?: 'siempre' | 'semana' | 'fechas'; dias_semana?: number[]; fechas?: string[] }
+export interface TipoSedeOv { activo?: boolean; modo?: 'siempre' | 'semana' | 'fechas'; dias_semana?: number[]; fechas?: string[]; /** Período y listas de fechas (migración 0123): si la clave está, aunque vacía, pisa la del negocio. */ desde?: string | null; hasta?: string | null; fechas_extra?: string[]; fechas_excluidas?: string[] }
 export interface ConfigSede {
   sucursal_id: string
   modulos: Record<string, boolean>            // { clave: false } los módulos que la sede NO usa

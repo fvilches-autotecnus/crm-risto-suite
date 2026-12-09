@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { guardarConfigSede } from '@/lib/config-sedes-servidor'
 import { CLAVES_PARAMS, GRUPOS_WEB, type TipoSedeOv } from '@/lib/config-sedes'
 import { conservarTecnicosSede } from '@/lib/config-tecnica'
+import { limpiarRegla } from '@/lib/tipos-disponibilidad'
 import { leerMarca } from '@/lib/marca'
 import { MODULOS_POR_SEDE } from '@/lib/modulos'
 import { ESTADOS_BLOQUEO, VARIABLES_WA } from '@/lib/reservas-config'
@@ -57,16 +58,12 @@ export async function guardarTiposSede(sedeId: string, tipos: Record<string, Tip
     const r: TipoSedeOv = {}
     if (o.activo === false) r.activo = false
     if (o.modo) {
-      if (!['siempre', 'semana', 'fechas'].includes(o.modo)) return fail(`El tipo “${clave}” tiene una disponibilidad no válida`)
-      r.modo = o.modo
-      if (o.modo === 'semana') {
-        r.dias_semana = [...new Set((o.dias_semana ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
-        if (r.dias_semana.length === 0) return fail(`Elegí los días de la semana del tipo “${clave}”`)
-      }
-      if (o.modo === 'fechas') {
-        r.fechas = [...new Set((o.fechas ?? []).filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)))].sort().slice(0, 120)
-        if (r.fechas.length === 0) return fail(`Agregá al menos una fecha al tipo “${clave}”`)
-      }
+      const v = limpiarRegla({ ...o, modo: o.modo }, clave); if (!v.ok) return fail(v.error)
+      r.modo = v.regla.modo
+      if (v.regla.modo === 'semana') r.dias_semana = v.regla.dias_semana
+      if (v.regla.modo === 'fechas') r.fechas = v.regla.fechas
+      // el período y las listas se guardan siempre (aunque vacíos) para que la sede pueda quitar los del negocio
+      r.desde = v.regla.desde; r.hasta = v.regla.hasta; r.fechas_extra = v.regla.fechas_extra; r.fechas_excluidas = v.regla.fechas_excluidas
     }
     if (Object.keys(r).length > 0) limpio[clave] = r
   }

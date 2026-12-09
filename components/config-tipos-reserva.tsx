@@ -6,8 +6,9 @@ import { guardarTiposReserva } from '@/app/(panel)/config-reservas-actions'
 import { EstadoGuardado, useAutoGuardar } from '@/components/estado-guardado'
 import DisponibilidadTipo from '@/components/disponibilidad-tipo'
 import { claveDeTipo } from '@/lib/reservas-config'
+import { REGLA_VACIA, type ReglaTipo } from '@/lib/tipos-disponibilidad'
 
-export interface FilaTipo { clave: string; etiqueta: string; activo: boolean; usos: number; sinConfigurar?: boolean; modo: 'siempre' | 'semana' | 'fechas'; dias_semana: number[]; fechas: string[] }
+export interface FilaTipo extends ReglaTipo { clave: string; etiqueta: string; activo: boolean; usos: number; sinConfigurar?: boolean }
 
 /** Catálogo de tipos de reserva: nombre que se ve, activo y orden. Los tipos con reservas no se borran, se desactivan. */
 export default function ConfigTiposReserva({ inicial, hoy }: { inicial: FilaTipo[]; hoy: string }) {
@@ -19,10 +20,10 @@ export default function ConfigTiposReserva({ inicial, hoy }: { inicial: FilaTipo
     const nombre = nuevo.trim(); if (!nombre) return
     let clave = claveDeTipo(nombre); const base = clave; let n = 2
     while (filas.some((f) => f.clave === clave)) clave = `${base}_${n++}`.slice(0, 40)
-    setFilas([...filas, { clave, etiqueta: nombre, activo: true, usos: 0, modo: 'siempre', dias_semana: [], fechas: [] }]); setNuevo('')
+    setFilas([...filas, { ...REGLA_VACIA, clave, etiqueta: nombre, activo: true, usos: 0 }]); setNuevo('')
   }
   // se guarda solo: al cambiar un nombre, un tilde, el orden, los días o al agregar o quitar un tipo
-  const { estado, error } = useAutoGuardar(JSON.stringify(filas), () => guardarTiposReserva(filas.map((f) => ({ clave: f.clave, etiqueta: f.etiqueta, activo: f.activo, modo: f.modo, dias_semana: f.dias_semana, fechas: f.fechas }))))
+  const { estado, error } = useAutoGuardar(JSON.stringify(filas), () => guardarTiposReserva(filas.map((f) => ({ clave: f.clave, etiqueta: f.etiqueta, activo: f.activo, modo: f.modo, dias_semana: f.dias_semana, fechas: f.fechas, desde: f.desde, hasta: f.hasta, fechas_extra: f.fechas_extra, fechas_excluidas: f.fechas_excluidas }))))
 
   return (
     <div className="space-y-3">
@@ -34,7 +35,7 @@ export default function ConfigTiposReserva({ inicial, hoy }: { inicial: FilaTipo
             <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={f.activo} onChange={(e) => cambiar(i, { activo: e.target.checked })} className="h-4 w-4 accent-[#c8e62b]" />Activo</label>
             <span className="w-28 text-xs text-rs-muted">{f.sinConfigurar ? 'Sin configurar · ' : ''}{f.usos > 0 ? `${f.usos} reserva${f.usos > 1 ? 's' : ''}` : 'sin uso'}</span>
             <button type="button" onClick={() => setFilas(filas.filter((_, k) => k !== i))} aria-label={`Quitar ${f.etiqueta}`} title={f.usos > 0 ? 'Tiene reservas: al guardar queda desactivado en lugar de borrarse' : 'Quitar'} className="btn btn-sm btn-danger"><Trash2 size={13} /></button>
-            <div className="basis-full pl-6"><DisponibilidadTipo idBase={f.clave} etiqueta={f.etiqueta} modo={f.modo} dias={f.dias_semana} fechas={f.fechas} hoy={hoy} onChange={(c) => cambiar(i, { ...(c.modo ? { modo: c.modo } : {}), ...(c.dias ? { dias_semana: c.dias } : {}), ...(c.fechas ? { fechas: c.fechas } : {}) })} /></div>
+            <div className="basis-full pl-6"><DisponibilidadTipo idBase={f.clave} etiqueta={f.etiqueta} regla={f} hoy={hoy} onChange={(c) => cambiar(i, c)} /></div>
           </li>
         ))}
       </ul>
@@ -43,7 +44,7 @@ export default function ConfigTiposReserva({ inicial, hoy }: { inicial: FilaTipo
         <button type="button" onClick={agregar} className="btn"><Plus size={14} />Agregar</button>
       </div>
       <EstadoGuardado estado={estado} error={error} />
-      <p className="text-xs text-rs-muted">El nombre es lo que ven tu equipo y tus clientes (en el sitio de reservas y en los avisos). “Disponible” limita en qué días se ofrece cada tipo en el sitio de reservas (por ejemplo, Cena show solo viernes y sábados, o solo el 31/12). Los tipos desactivados no se ofrecen al cargar reservas ni en el sitio, pero las reservas que ya los tienen siguen mostrándose. Si el bot crea una reserva con un tipo nuevo, aparece acá como “Sin configurar” para que le pongas nombre.</p>
+      <p className="text-xs text-rs-muted">El nombre es lo que ven tu equipo y tus clientes (en el sitio de reservas y en los avisos). “Disponible” limita en qué días se ofrece cada tipo en el sitio de reservas (por ejemplo, Cena show solo viernes y sábados, o solo el 31/12). Con “Todos los días” o “Ciertos días de la semana” también podés fijar un período (desde / hasta), sumar días extra y sacar días puntuales. Los tipos desactivados no se ofrecen al cargar reservas ni en el sitio, pero las reservas que ya los tienen siguen mostrándose. Si el bot crea una reserva con un tipo nuevo, aparece acá como “Sin configurar” para que le pongas nombre.</p>
     </div>
   )
 }

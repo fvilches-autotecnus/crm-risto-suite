@@ -50,7 +50,7 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   const [{ data: cfg }, { data: ubs }, { data: cat }, { data: cal }, { data: cfgSedes }] = await Promise.all([
     admin.from('reservas_web_config').select(COLUMNAS_CFG_SITIO).eq('negocio_id', negocio.id).maybeSingle(),
     admin.from('ubicaciones').select('nombre, sucursal_id').eq('negocio_id', negocio.id).eq('activo', true).order('orden').order('nombre'),
-    admin.from('reserva_tipos').select('clave, etiqueta, activo, orden, modo, dias_semana, fechas, descripcion').eq('negocio_id', negocio.id).order('orden'),
+    admin.from('reserva_tipos').select('clave, etiqueta, activo, orden, modo, dias_semana, fechas, desde, hasta, fechas_extra, fechas_excluidas, descripcion').eq('negocio_id', negocio.id).order('orden'),
     admin.rpc('web_calendario', { p: { negocio: slugNegocio } }),
     admin.from('config_sedes').select('sucursal_id, web, tipos').eq('negocio_id', negocio.id),
   ])
@@ -79,21 +79,21 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   // sin ningún WhatsApp al que escribir (el de la sede o el del negocio) nadie podría confirmar la solicitud (salvo que el local tome reservas sin WhatsApp)
   if (tieneSedes ? sedes.length === 0 : !/\d{6,}/.test(String(negocio.whatsapp_nro ?? '')) && !sinWaNegocio) notFound()
   // los tipos que se ofrecen, con el nombre y el orden del catálogo del negocio (los desactivados no se ofrecen)
-  const catalogo = (cat ?? []) as { clave: string; etiqueta: string; activo: boolean; modo: 'siempre' | 'semana' | 'fechas'; dias_semana: number[] | null; fechas: string[] | null; descripcion?: string | null }[]
+  const catalogo = (cat ?? []) as { clave: string; etiqueta: string; activo: boolean; modo: 'siempre' | 'semana' | 'fechas'; dias_semana: number[] | null; fechas: string[] | null; desde?: string | null; hasta?: string | null; fechas_extra?: string[] | null; fechas_excluidas?: string[] | null; descripcion?: string | null }[]
   // una sede puede ofrecer otros tipos y en otros días (lo que no cambia lo hereda del negocio)
   const armarTipos = (lista: string[] | null | undefined, cat2: typeof catalogo): TipoWeb[] => {
     const elegidos = lista?.length ? lista : ['comun']
-    let r: TipoWeb[] = cat2.filter((t) => t.activo && elegidos.includes(t.clave)).map((t) => ({ value: t.clave, label: t.etiqueta, modo: t.modo, dias_semana: t.dias_semana ?? [], fechas: t.fechas ?? [], ...(promosActivo ? { descripcion: t.descripcion ?? null, opciones: promosDe(t.clave) } : {}) }))
+    let r: TipoWeb[] = cat2.filter((t) => t.activo && elegidos.includes(t.clave)).map((t) => ({ value: t.clave, label: t.etiqueta, modo: t.modo, dias_semana: t.dias_semana ?? [], fechas: t.fechas ?? [], desde: t.desde ?? null, hasta: t.hasta ?? null, fechas_extra: t.fechas_extra ?? [], fechas_excluidas: t.fechas_excluidas ?? [], ...(promosActivo ? { descripcion: t.descripcion ?? null, opciones: promosDe(t.clave) } : {}) }))
     if (r.length === 0) r = elegidos.filter((t) => !cat2.some((c) => c.clave === t && !c.activo)).map((t) => ({ value: t, label: labelTipo(t), modo: 'siempre' as const, dias_semana: [], fechas: [] }))
     if (r.length === 0) r = [{ value: 'comun', label: 'Común', modo: 'siempre', dias_semana: [], fechas: [] }]
     return r
   }
   const tipos = armarTipos(cfg.tipos as string[] | null, catalogo)
   const porSede: Record<string, { cfg: Record<string, unknown>; tipos: TipoWeb[] }> = {}
-  for (const c of (cfgSedes ?? []) as { sucursal_id: string; web: Record<string, unknown> | null; tipos: Record<string, { activo?: boolean; modo?: 'siempre' | 'semana' | 'fechas'; dias_semana?: number[]; fechas?: string[] }> | null }[]) {
+  for (const c of (cfgSedes ?? []) as { sucursal_id: string; web: Record<string, unknown> | null; tipos: Record<string, { activo?: boolean; modo?: 'siempre' | 'semana' | 'fechas'; dias_semana?: number[]; fechas?: string[]; desde?: string | null; hasta?: string | null; fechas_extra?: string[]; fechas_excluidas?: string[] }> | null }[]) {
     const w = c.web ?? {}, ovT = c.tipos ?? {}
     const cfgPropia = Object.fromEntries(CLAVES_CFG_SEDE.filter((k) => k in w).map((k) => [k, w[k]]))
-    const catSede = catalogo.map((t) => { const o = ovT[t.clave]; return o ? { ...t, activo: o.activo === false ? false : t.activo, modo: o.modo ?? t.modo, dias_semana: o.dias_semana ?? t.dias_semana, fechas: o.fechas ?? t.fechas } : t })
+    const catSede = catalogo.map((t) => { const o = ovT[t.clave]; return o ? { ...t, activo: o.activo === false ? false : t.activo, modo: o.modo ?? t.modo, dias_semana: o.dias_semana ?? t.dias_semana, fechas: o.fechas ?? t.fechas, desde: 'desde' in o ? o.desde ?? null : t.desde, hasta: 'hasta' in o ? o.hasta ?? null : t.hasta, fechas_extra: o.fechas_extra ?? t.fechas_extra, fechas_excluidas: o.fechas_excluidas ?? t.fechas_excluidas } : t })
     if (Object.keys(cfgPropia).length > 0 || 'tipos' in w || Object.keys(ovT).length > 0) porSede[c.sucursal_id] = { cfg: cfgPropia, tipos: armarTipos('tipos' in w ? (w.tipos as string[]) : (cfg.tipos as string[] | null), catSede) }
   }
   // Sedes con sitio propio (config de la sede: `redirigir_a`): solo dominios nuestros, y solo cuando este sitio ofrece varias sedes

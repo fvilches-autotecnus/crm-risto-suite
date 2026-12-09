@@ -28,12 +28,12 @@ export async function cargarDuracionMesas(ctx: Contexto, sedeId?: string | null)
 
 /** Catálogo de tipos de reserva del negocio, en el orden elegido. Con una sede, aplica lo que esa sede cambió (si lo ofrece y en qué días). */
 export async function cargarTiposReserva(ctx: Contexto, sedeId?: string | null): Promise<TipoReservaCfg[]> {
-  const { data } = await ctx.supabase.from('reserva_tipos').select('clave, etiqueta, activo, orden, modo, dias_semana, fechas').eq('negocio_id', ctx.negocio.id).order('orden').order('clave')
+  const { data } = await ctx.supabase.from('reserva_tipos').select('clave, etiqueta, activo, orden, modo, dias_semana, fechas, desde, hasta, fechas_extra, fechas_excluidas').eq('negocio_id', ctx.negocio.id).order('orden').order('clave')
   const base = (data ?? []) as TipoReservaCfg[]
   const sid = sedeDe(ctx, sedeId)
   const tipos = sid ? ctx.configSedes[sid]?.tipos ?? {} : {}
   return base.map((t) => {
     const o = tipos[t.clave]
-    return o ? { ...t, activo: o.activo === false ? false : t.activo, modo: o.modo ?? t.modo, dias_semana: o.dias_semana ?? t.dias_semana, fechas: o.fechas ?? t.fechas } : t
+    return o ? { ...t, activo: o.activo === false ? false : t.activo, modo: o.modo ?? t.modo, dias_semana: o.dias_semana ?? t.dias_semana, fechas: o.fechas ?? t.fechas, desde: 'desde' in o ? o.desde ?? null : t.desde, hasta: 'hasta' in o ? o.hasta ?? null : t.hasta, fechas_extra: o.fechas_extra ?? t.fechas_extra, fechas_excluidas: o.fechas_excluidas ?? t.fechas_excluidas } : t
   })
 }

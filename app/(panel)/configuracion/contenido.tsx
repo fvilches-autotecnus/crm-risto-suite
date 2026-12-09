@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import ConfigIndex, { type GrupoIndice } from '@/components/config-index'
+import { REGLA_VACIA, reglaDe as reglaDeTipo } from '@/lib/tipos-disponibilidad'
 import ConfigTiposSede from '@/components/config-tipos-sede'
 import ConfigConfirmacionSede from '@/components/config-confirmacion-sede'
 import ModulosSedesForm from '@/components/modulos-sedes-form'
@@ -177,8 +178,8 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     const usos: Record<string, number> = {}
     for (const t of ts ?? []) { const k = t.tipo_reserva as string; if (k) usos[k] = (usos[k] ?? 0) + 1 }
     filasTipos = [
-      ...catalogo.map((t) => ({ clave: t.clave, etiqueta: t.etiqueta, activo: t.activo, usos: usos[t.clave] ?? 0, modo: t.modo ?? 'siempre', dias_semana: (t.dias_semana ?? []).map(Number), fechas: t.fechas ?? [] })),
-      ...Object.keys(usos).filter((k) => !catalogo.some((t) => t.clave === k)).sort().map((k) => ({ clave: k, etiqueta: labelTipo(k), activo: true, usos: usos[k], sinConfigurar: true, modo: 'siempre' as const, dias_semana: [], fechas: [] })),
+      ...catalogo.map((t) => ({ clave: t.clave, etiqueta: t.etiqueta, activo: t.activo, usos: usos[t.clave] ?? 0, ...reglaDeTipo(t) })),
+      ...Object.keys(usos).filter((k) => !catalogo.some((t) => t.clave === k)).sort().map((k) => ({ clave: k, etiqueta: labelTipo(k), activo: true, usos: usos[k], sinConfigurar: true, ...REGLA_VACIA })),
     ]
     webTipos = filasTipos.filter((t) => t.activo).map((t) => ({ value: t.clave, label: t.etiqueta }))
     // promos de cada tipo (solo con el módulo "Promos de reservas" y en la configuración del negocio entero)

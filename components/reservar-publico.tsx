@@ -23,6 +23,7 @@ import type { Marca } from '@/lib/marca'
 import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
 import { conCodigo, type CodigoError } from '@/lib/codigos-error'
+import { tipoDisponibleEn } from '@/lib/tipos-disponibilidad'
 import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
 import AnotarseEspera from '@/components/espera-anotarse'
 
@@ -99,8 +100,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   const avisosCierre = useMemo(() => { let otros = 0; return (avisos[conSedes ? sedeId : '*'] ?? []).filter((a) => a.fecha === fecha || ++otros <= 5) }, [avisos, conSedes, sedeId, fecha])
   // tipos de reserva que se ofrecen ese día (algunos son solo de ciertos días de la semana o de fechas puntuales)
   const tipos = useMemo(() => {
-    const dow = new Date(fecha + 'T12:00:00Z').getUTCDay()
-    return tiposTodos.filter((t) => t.modo === 'semana' ? t.dias_semana.includes(dow) : t.modo === 'fechas' ? t.fechas.includes(fecha) : true)
+    return tiposTodos.filter((t) => tipoDisponibleEn(t, fecha))
   }, [tiposTodos, fecha])
   useEffect(() => { if (tipos.length > 0 && !tipos.some((t) => t.value === tipo)) setTipo(tipos[0].value) }, [tipos]) // eslint-disable-line react-hooks/exhaustive-deps
   const ubicacionesDe = (id: string) => ubicacionesTodas.filter((u) => !conSedes || !u.sucursal_id || u.sucursal_id === id).map((u) => u.nombre)
