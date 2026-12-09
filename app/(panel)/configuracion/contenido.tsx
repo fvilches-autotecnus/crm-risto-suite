@@ -122,6 +122,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
   let webTipos: { value: string; label: string }[] = []
   let webHorarios: string[] = []
   let filasTipos: FilaTipo[] = []
+  let nombresTurnosNegocio: string[] = [], nombresTurnosSede: string[] = []
   let promosTipos: TipoConPromos[] = []
   let sedesWeb: SedeCfg[] = []
   let sitiosAgrupados: SitioWebCfg[] = []
@@ -181,6 +182,10 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
       ...catalogo.map((t) => ({ clave: t.clave, etiqueta: t.etiqueta, activo: t.activo, usos: usos[t.clave] ?? 0, ...reglaDeTipo(t) })),
       ...Object.keys(usos).filter((k) => !catalogo.some((t) => t.clave === k)).sort().map((k) => ({ clave: k, etiqueta: labelTipo(k), activo: true, usos: usos[k], sinConfigurar: true, ...REGLA_VACIA })),
     ]
+    // nombres de los turnos del sitio, para elegir en cuáles se ofrece cada tipo (la sede usa los suyos si tiene y, si no, los del negocio)
+    nombresTurnosNegocio = (webCfg.turnos ?? []).map((t) => t.nombre)
+    const turnosSede = sedeAmb ? sedesWeb.find((x) => x.id === sedeAmb.id)?.turnos ?? [] : []
+    nombresTurnosSede = turnosSede.length > 0 ? turnosSede.map((t) => t.nombre) : nombresTurnosNegocio
     webTipos = filasTipos.filter((t) => t.activo).map((t) => ({ value: t.clave, label: t.etiqueta }))
     // promos de cada tipo (solo con el módulo "Promos de reservas" y en la configuración del negocio entero)
     if (ctx.modulosActivos.promos && !sedeAmb) {
@@ -318,7 +323,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
 
         {hay.tipos && (
           <Seccion id="tipos" i={n++} titulo="Tipos de reserva" texto="Los tipos que se ofrecen al cargar una reserva y en el sitio de reservas (Común, Cumpleaños, Cena show…). Cambiás el nombre, el orden y cuáles están activos.">
-            <div className="mt-3">{sedeAmb ? <ConfigTiposSede key={sedeAmb.id} sedeId={sedeAmb.id} base={filasTipos.filter((t) => !t.sinConfigurar)} overrides={ovSede?.tipos ?? {}} hoy={hoy} /> : <ConfigTiposReserva inicial={filasTipos} hoy={hoy} />}</div>
+            <div className="mt-3">{sedeAmb ? <ConfigTiposSede key={sedeAmb.id} sedeId={sedeAmb.id} base={filasTipos.filter((t) => !t.sinConfigurar)} overrides={ovSede?.tipos ?? {}} hoy={hoy} turnos={nombresTurnosSede} /> : <ConfigTiposReserva inicial={filasTipos} hoy={hoy} turnos={nombresTurnosNegocio} />}</div>
             {!sedeAmb && promosTipos.length > 0 && <ConfigPromosReserva inicial={promosTipos} />}
           </Seccion>
         )}

@@ -14,14 +14,16 @@ export interface ReglaTipo {
   hasta: string | null
   fechas_extra: string[]
   fechas_excluidas: string[]
+  /** Nombres de los turnos del sitio en que se ofrece el tipo (migración 0124); vacío = en todos. */
+  turnos: string[]
 }
 
-export const REGLA_VACIA: ReglaTipo = { modo: 'siempre', dias_semana: [], fechas: [], desde: null, hasta: null, fechas_extra: [], fechas_excluidas: [] }
+export const REGLA_VACIA: ReglaTipo = { modo: 'siempre', dias_semana: [], fechas: [], desde: null, hasta: null, fechas_extra: [], fechas_excluidas: [], turnos: [] }
 export const MAX_FECHAS_TIPO = 120
 const ISO = /^\d{4}-\d{2}-\d{2}$/
 
 /** Completa lo que falte (filas viejas, valores nulos de la base) para tener siempre una regla entera. */
-export function reglaDe(t: { modo?: string | null; dias_semana?: (number | string)[] | null; fechas?: string[] | null; desde?: string | null; hasta?: string | null; fechas_extra?: string[] | null; fechas_excluidas?: string[] | null }): ReglaTipo {
+export function reglaDe(t: { modo?: string | null; dias_semana?: (number | string)[] | null; fechas?: string[] | null; desde?: string | null; hasta?: string | null; fechas_extra?: string[] | null; fechas_excluidas?: string[] | null; turnos?: string[] | null }): ReglaTipo {
   return {
     modo: t.modo === 'semana' || t.modo === 'fechas' ? t.modo : 'siempre',
     dias_semana: (t.dias_semana ?? []).map(Number),
@@ -30,6 +32,7 @@ export function reglaDe(t: { modo?: string | null; dias_semana?: (number | strin
     hasta: t.hasta || null,
     fechas_extra: t.fechas_extra ?? [],
     fechas_excluidas: t.fechas_excluidas ?? [],
+    turnos: t.turnos ?? [],
   }
 }
 
@@ -57,6 +60,7 @@ export function resumenRegla(r: Partial<ReglaTipo> & { modo: ModoTipo }): string
     if ((r.fechas_extra ?? []).length) partes.push(`además ${lista(r.fechas_extra ?? [])}`)
   }
   if ((r.fechas_excluidas ?? []).length) partes.push(`menos ${lista(r.fechas_excluidas ?? [])}`)
+  if ((r.turnos ?? []).length) partes.push(`solo en ${(r.turnos ?? []).join(' y ')}`)
   return partes.join(', ')
 }
 
@@ -70,6 +74,7 @@ export function limpiarRegla(r: Partial<ReglaTipo>, nombre: string): { ok: true;
   if (modo === 'semana' && dias.length === 0) return { ok: false, error: `Elegí los días de la semana del tipo “${nombre}”` }
   if (modo === 'fechas' && fechas.length === 0) return { ok: false, error: `Agregá al menos una fecha al tipo “${nombre}”` }
   for (const l of [fechas, extra, excl]) if (l.length > MAX_FECHAS_TIPO) return { ok: false, error: `El tipo “${nombre}” tiene demasiadas fechas (máximo ${MAX_FECHAS_TIPO} en cada lista)` }
+  const turnos = [...new Set((Array.isArray(r.turnos) ? r.turnos : []).map((x) => String(x).trim().replace(/\s+/g, ' ')).filter((x) => x.length > 0 && x.length <= 30))].slice(0, 8)
   const desde = r.desde && ISO.test(r.desde) ? r.desde : null, hasta = r.hasta && ISO.test(r.hasta) ? r.hasta : null
   if (r.desde && !desde) return { ok: false, error: `La fecha “desde” del tipo “${nombre}” no es válida` }
   if (r.hasta && !hasta) return { ok: false, error: `La fecha “hasta” del tipo “${nombre}” no es válida` }
@@ -81,6 +86,7 @@ export function limpiarRegla(r: Partial<ReglaTipo>, nombre: string): { ok: true;
       modo, dias_semana: modo === 'semana' ? dias : [], fechas: modo === 'fechas' ? fechas : [],
       desde: modo === 'fechas' ? null : desde, hasta: modo === 'fechas' ? null : hasta,
       fechas_extra: modo === 'fechas' ? [] : extra, fechas_excluidas: modo === 'fechas' ? [] : excl,
+      turnos,   // los turnos valen para cualquier modo
     },
   }
 }

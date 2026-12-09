@@ -11,7 +11,7 @@ const fail = (error: string): ActionResult => ({ ok: false, error })
 const refrescar = (slug: string) => { revalidatePath(`/reservar/${slug}`) }
 
 /** Guarda el catálogo de tipos de reserva. `tipos` viene en el orden elegido. Un tipo que ya tiene reservas no se borra: se desactiva. */
-export async function guardarTiposReserva(tipos: { clave: string; etiqueta: string; activo: boolean; modo?: string; dias_semana?: number[]; fechas?: string[]; desde?: string | null; hasta?: string | null; fechas_extra?: string[]; fechas_excluidas?: string[] }[]): Promise<ActionResult> {
+export async function guardarTiposReserva(tipos: { clave: string; etiqueta: string; activo: boolean; modo?: string; dias_semana?: number[]; fechas?: string[]; desde?: string | null; hasta?: string | null; fechas_extra?: string[]; fechas_excluidas?: string[]; turnos?: string[] }[]): Promise<ActionResult> {
   const ctx = await getContexto()
   if (!ctx.puedeAdministrar) return fail('Solo dueños y administradores pueden cambiar los tipos de reserva')
   { const e = falloAlcance(ctx); if (e) return fail(e) }
@@ -33,7 +33,7 @@ export async function guardarTiposReserva(tipos: { clave: string; etiqueta: stri
     return {
       negocio_id: ctx.negocio.id, clave: t.clave, etiqueta: t.etiqueta.trim(), activo: !!t.activo, orden: i, modo: g.modo,
       dias_semana: g.modo === 'semana' ? g.dias_semana : null, fechas: g.modo === 'fechas' ? g.fechas : null,
-      desde: g.desde, hasta: g.hasta, fechas_extra: vacio(g.fechas_extra), fechas_excluidas: vacio(g.fechas_excluidas),
+      desde: g.desde, hasta: g.hasta, fechas_extra: vacio(g.fechas_extra), fechas_excluidas: vacio(g.fechas_excluidas), turnos: vacio(g.turnos),
     }
   })
   const { error } = await ctx.supabase.from('reserva_tipos').upsert(filas, { onConflict: 'negocio_id,clave' })

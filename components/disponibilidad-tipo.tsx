@@ -25,8 +25,9 @@ function ListaFechas({ id, fechas, vacio, quitar, agregar, hoy, deshabilitado, c
  * En qué días se ofrece un tipo de reserva: todos, ciertos días de la semana o fechas particulares.
  * Con "todos" o "ciertos días" se puede acotar a un período (desde / hasta), sumar días sueltos y sacar días puntuales.
  */
-export default function DisponibilidadTipo({ idBase, etiqueta, regla, hoy, deshabilitado, onChange }: { idBase: string; etiqueta: string; regla: ReglaTipo; hoy: string; deshabilitado?: boolean; onChange: (c: Partial<ReglaTipo>) => void }) {
-  const { modo, dias_semana: dias, fechas, desde, hasta, fechas_extra: extra, fechas_excluidas: excl } = regla
+export default function DisponibilidadTipo({ idBase, etiqueta, regla, turnos = [], hoy, deshabilitado, onChange }: { idBase: string; etiqueta: string; regla: ReglaTipo; /** Nombres de los turnos del sitio (si hay). */ turnos?: string[]; hoy: string; deshabilitado?: boolean; onChange: (c: Partial<ReglaTipo>) => void }) {
+  const { modo, dias_semana: dias, fechas, desde, hasta, fechas_extra: extra, fechas_excluidas: excl, turnos: sel } = regla
+  const huerfanos = sel.filter((x) => !turnos.some((t) => t.toLowerCase() === x.toLowerCase()))   // turnos elegidos que ya no existen en el sitio (se renombraron o se borraron)
   const conExtras = !!desde || !!hasta || extra.length > 0 || excl.length > 0
   // las listas de fechas devuelven "-AAAA-MM-DD" para quitar y "AAAA-MM-DD" para sumar
   const editar = (lista: string[], x: string) => (x.startsWith('-') ? lista.filter((f) => f !== x.slice(1)) : [...lista, x])
@@ -75,6 +76,22 @@ export default function DisponibilidadTipo({ idBase, etiqueta, regla, hoy, desha
             </div>
           </div>
         </details>
+      )}
+      {(turnos.length > 0 || sel.length > 0) && (
+        <div className="space-y-1" data-tipo-turnos={idBase}>
+          <p className="text-xs text-rs-muted">Turnos en que se ofrece {sel.length === 0 ? '(ninguno marcado = en todos)' : ''}</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Turnos del tipo ${etiqueta}`}>
+            {[...turnos, ...huerfanos].map((t) => {
+              const on = sel.some((x) => x.toLowerCase() === t.toLowerCase())
+              return (
+                <label key={t} className={'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition ' + (on ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : 'border-rs-control text-rs-muted hover:border-rs-lime/40')}>
+                  <input type="checkbox" className="sr-only" aria-label={t} disabled={deshabilitado} checked={on} onChange={() => onChange({ turnos: on ? sel.filter((x) => x.toLowerCase() !== t.toLowerCase()) : [...sel, t] })} />{t}
+                </label>
+              )
+            })}
+          </div>
+          {huerfanos.length > 0 && <p className="text-xs text-rs-danger">{huerfanos.join(', ')}: ese turno ya no existe en el sitio. Mientras siga marcado, este tipo no se ofrece los días en que haya turnos.</p>}
+        </div>
       )}
       {conExtras && modo !== 'fechas' && <p className="text-xs text-rs-muted">Resumen: {resumenRegla(regla)}.</p>}
     </div>

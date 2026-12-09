@@ -11,13 +11,13 @@ export interface TipoBase extends ReglaTipo { clave: string; etiqueta: string; a
 
 
 /** Tipos de reserva de UNA sede: cada tipo hereda lo del negocio o se personaliza (si la sede lo ofrece y en qué días). */
-export default function ConfigTiposSede({ sedeId, base, overrides, hoy }: { sedeId: string; base: TipoBase[]; overrides: Record<string, TipoSedeOv>; hoy: string }) {
+export default function ConfigTiposSede({ sedeId, base, overrides, hoy, turnos }: { sedeId: string; base: TipoBase[]; overrides: Record<string, TipoSedeOv>; hoy: string; turnos: string[] }) {
   const [filas, setFilas] = useState(() => Object.fromEntries(base.map((b) => {
     const o = overrides[b.clave]
     const r: ReglaTipo = {
       modo: o?.modo ?? b.modo, dias_semana: o?.dias_semana ?? b.dias_semana, fechas: o?.fechas ?? b.fechas,
       desde: o && 'desde' in o ? o.desde ?? null : b.desde, hasta: o && 'hasta' in o ? o.hasta ?? null : b.hasta,
-      fechas_extra: o?.fechas_extra ?? b.fechas_extra, fechas_excluidas: o?.fechas_excluidas ?? b.fechas_excluidas,
+      fechas_extra: o?.fechas_extra ?? b.fechas_extra, fechas_excluidas: o?.fechas_excluidas ?? b.fechas_excluidas, turnos: o?.turnos ?? b.turnos,
     }
     return [b.clave, { propio: !!o, activo: o?.activo !== false && b.activo, ...r }]
   })))
@@ -29,7 +29,7 @@ export default function ConfigTiposSede({ sedeId, base, overrides, hoy }: { sede
       const f = filas[b.clave]; if (!f.propio) continue
       // al personalizar, se guarda la regla completa de la sede (también el período y las listas vacías: así no quedan pegados los del negocio)
       ov[b.clave] = {
-        ...(f.activo ? {} : { activo: false }), modo: f.modo,
+        ...(f.activo ? {} : { activo: false }), modo: f.modo, turnos: f.turnos,
         ...(f.modo === 'semana' ? { dias_semana: f.dias_semana } : f.modo === 'fechas' ? { fechas: f.fechas } : {}),
         ...(f.modo === 'fechas' ? { desde: null, hasta: null, fechas_extra: [], fechas_excluidas: [] } : { desde: f.desde, hasta: f.hasta, fechas_extra: f.fechas_extra, fechas_excluidas: f.fechas_excluidas }),
       }
@@ -50,7 +50,7 @@ export default function ConfigTiposSede({ sedeId, base, overrides, hoy }: { sede
               {!f.propio ? <p className="text-xs text-rs-muted">Como el negocio: {b.activo ? 'se ofrece' : 'no se ofrece'}, {resumenRegla(b).toLowerCase()}.</p> : (
                 <div className="space-y-2">
                   <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={f.activo} onChange={(e) => cambiar(b.clave, { activo: e.target.checked })} className="h-4 w-4 accent-[#c8e62b]" />Esta sede lo ofrece</label>
-                  {f.activo && <DisponibilidadTipo idBase={b.clave} etiqueta={b.etiqueta} regla={f} hoy={hoy} onChange={(c) => cambiar(b.clave, c)} />}
+                  {f.activo && <DisponibilidadTipo idBase={b.clave} etiqueta={b.etiqueta} regla={f} turnos={turnos} hoy={hoy} onChange={(c) => cambiar(b.clave, c)} />}
                 </div>
               )}
             </li>

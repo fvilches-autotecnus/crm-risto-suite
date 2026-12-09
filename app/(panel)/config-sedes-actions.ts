@@ -63,7 +63,7 @@ export async function guardarTiposSede(sedeId: string, tipos: Record<string, Tip
       if (v.regla.modo === 'semana') r.dias_semana = v.regla.dias_semana
       if (v.regla.modo === 'fechas') r.fechas = v.regla.fechas
       // el período y las listas se guardan siempre (aunque vacíos) para que la sede pueda quitar los del negocio
-      r.desde = v.regla.desde; r.hasta = v.regla.hasta; r.fechas_extra = v.regla.fechas_extra; r.fechas_excluidas = v.regla.fechas_excluidas
+      r.desde = v.regla.desde; r.hasta = v.regla.hasta; r.fechas_extra = v.regla.fechas_extra; r.fechas_excluidas = v.regla.fechas_excluidas; r.turnos = v.regla.turnos
     }
     if (Object.keys(r).length > 0) limpio[clave] = r
   }
