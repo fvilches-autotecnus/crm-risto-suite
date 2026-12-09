@@ -56,7 +56,7 @@ export default async function ShowsPublicosPage({ params }: { params: Promise<{ 
             ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={marca.logo_url} alt="" className="mx-auto mb-3 h-auto max-h-32 w-auto max-w-[85%] object-contain" />
             : /* eslint-disable-next-line @next/next/no-img-element */ <img src={marca.logo_url} alt="" width={96} height={96} className="mx-auto mb-3 h-24 w-24 rounded-full object-cover shadow-[0_10px_30px_-8px_rgba(0,0,0,.6)] ring-1 ring-rs-lime/30" />)}
           <h1 className={marca.logo_url && marca.logo_forma === 'libre' ? 'sr-only' : marca.logo_url ? 'text-lg font-light uppercase tracking-[.28em] text-rs-lime' : 'text-2xl font-bold text-rs-lime'}>{d.nombre}</h1>
-          {marca.lema && <p className="mt-1.5 font-serif text-base italic text-rs-text/90">{marca.lema}</p>}
+          {marca.lema && <p className={'mt-1.5 text-base text-rs-text/90 ' + (marca.fuente ? 'font-medium' : 'font-serif italic')}>{marca.lema}</p>}
           <p className="mt-1 text-sm text-rs-muted">Shows y eventos</p>
         </header>
 
