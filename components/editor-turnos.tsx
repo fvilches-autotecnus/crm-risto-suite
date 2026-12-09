@@ -3,18 +3,19 @@
 import { CHIP_DIA_CHICO } from '@/lib/chips'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { FechaInput } from '@/components/inputs'
 import { DIAS_SEMANA } from '@/lib/dias'
 import { MAX_TURNOS, MENSAJE_CORTE_DEFECTO, type TurnoWeb } from '@/lib/turnos-web'
 
-interface Borrador { sinHora: boolean; nombre: string; horas: string; dias: number[]; tipos: string[]; corteTipo: '' | 'horas' | 'hora'; corteHoras: string; corteHora: string; mensaje: string }
+interface Borrador { desde: string; hasta: string; sinHora: boolean; nombre: string; horas: string; dias: number[]; tipos: string[]; corteTipo: '' | 'horas' | 'hora'; corteHoras: string; corteHora: string; mensaje: string }
 
 const desdeTurno = (t: TurnoWeb): Borrador => ({
-  sinHora: t.sin_hora === true, nombre: t.nombre, horas: t.horas.join(', '), dias: t.dias ?? [], tipos: t.tipos ?? [],
+  desde: t.desde ?? '', hasta: t.hasta ?? '', sinHora: t.sin_hora === true, nombre: t.nombre, horas: t.horas.join(', '), dias: t.dias ?? [], tipos: t.tipos ?? [],
   corteTipo: t.corte?.tipo ?? '', corteHoras: t.corte?.tipo === 'horas' ? String(t.corte.horas).replace('.', ',') : '1', corteHora: t.corte?.tipo === 'hora' ? t.corte.hora : '18:00', mensaje: t.mensaje ?? '',
 })
 // un turno recién agregado y todavía vacío no se manda (así el guardado automático no marca error mientras se lo completa)
 const aJson = (bs: Borrador[]) => JSON.stringify(bs.filter((b) => b.nombre.trim() !== '' || b.horas.trim() !== '').map((b) => ({
-  nombre: b.nombre, horas: b.horas, dias: b.dias, tipos: b.tipos, ...(b.sinHora ? { sin_hora: true } : {}),
+  nombre: b.nombre, horas: b.horas, dias: b.dias, tipos: b.tipos, ...(b.sinHora ? { sin_hora: true } : {}), ...(b.desde ? { desde: b.desde } : {}), ...(b.hasta ? { hasta: b.hasta } : {}),
   corte: b.corteTipo === 'horas' ? { tipo: 'horas', horas: b.corteHoras.replace(',', '.') } : b.corteTipo === 'hora' ? { tipo: 'hora', hora: b.corteHora } : null,
   mensaje: b.mensaje,
 })))
@@ -33,7 +34,7 @@ export default function EditorTurnos({ name, inicial, ayudaHeredar, tiposDisponi
 
   const cambiar = (i: number, c: Partial<Borrador>) => setTurnos((ts) => ts.map((t, k) => (k === i ? { ...t, ...c } : t)))
   const mover = (i: number, d: number) => setTurnos((ts) => { const j = i + d; if (j < 0 || j >= ts.length) return ts; const n = [...ts]; [n[i], n[j]] = [n[j], n[i]]; return n })
-  const agregar = () => setTurnos((ts) => [...ts, { sinHora: false, nombre: '', horas: '', dias: [], tipos: [], corteTipo: '', corteHoras: '1', corteHora: '18:00', mensaje: '' }])
+  const agregar = () => setTurnos((ts) => [...ts, { desde: '', hasta: '', sinHora: false, nombre: '', horas: '', dias: [], tipos: [], corteTipo: '', corteHoras: '1', corteHora: '18:00', mensaje: '' }])
 
   return (
     <div className="mt-3 space-y-3 rounded-md border border-rs-border/60 bg-rs-raised/30 p-3" data-editor-turnos>
@@ -62,6 +63,19 @@ export default function EditorTurnos({ name, inicial, ayudaHeredar, tiposDisponi
               ))}
             </div>
             <p className="mt-1 text-xs text-rs-muted">Sin marcar ninguno, el turno rige todos los días.</p>
+          </fieldset>
+          <fieldset data-turno-periodo={i}>
+            <legend className="label">Período en que rige (opcional)</legend>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-rs-muted">Desde</span><FechaInput id={`${name}_d_${i}`} value={t.desde} onChange={(v) => cambiar(i, { desde: v })} className="w-40" />
+              <span className="text-xs text-rs-muted">hasta</span><FechaInput id={`${name}_f_${i}`} value={t.hasta} min={t.desde || undefined} onChange={(v) => cambiar(i, { hasta: v })} className="w-40" />
+              {(t.desde || t.hasta) && <button type="button" onClick={() => cambiar(i, { desde: '', hasta: '' })} className="text-xs text-rs-muted underline hover:text-rs-danger">Quitar el período</button>}
+            </div>
+            <p className="mt-1 text-xs text-rs-muted">
+              {t.desde || t.hasta
+                ? `Programación especial: rige ${t.desde && t.hasta ? 'entre esas fechas' : t.desde ? 'desde esa fecha' : 'hasta esa fecha'}. Si hay otro turno con el mismo nombre y sin período, este lo reemplaza en esos días; pasado el período vuelve el otro solo.`
+                : 'Sin fechas, el turno rige siempre. Para armar una programación distinta por un tiempo (por ejemplo diciembre), agregá otro turno con el mismo nombre y poné acá el período: reemplaza al convencional mientras dure.'}
+            </p>
           </fieldset>
           {tiposDisponibles.length > 1 && (
             <fieldset data-turno-tipos={i}>

@@ -183,9 +183,9 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
       ...Object.keys(usos).filter((k) => !catalogo.some((t) => t.clave === k)).sort().map((k) => ({ clave: k, etiqueta: labelTipo(k), activo: true, usos: usos[k], sinConfigurar: true, ...REGLA_VACIA })),
     ]
     // nombres de los turnos del sitio, para elegir en cuáles se ofrece cada tipo (la sede usa los suyos si tiene y, si no, los del negocio)
-    nombresTurnosNegocio = (webCfg.turnos ?? []).map((t) => t.nombre)
+    nombresTurnosNegocio = [...new Map((webCfg.turnos ?? []).map((t) => [t.nombre.toLowerCase(), t.nombre])).values()]   // sin repetir (puede haber turnos con el mismo nombre en períodos distintos)
     const turnosSede = sedeAmb ? sedesWeb.find((x) => x.id === sedeAmb.id)?.turnos ?? [] : []
-    nombresTurnosSede = turnosSede.length > 0 ? turnosSede.map((t) => t.nombre) : nombresTurnosNegocio
+    nombresTurnosSede = turnosSede.length > 0 ? [...new Map(turnosSede.map((t) => [t.nombre.toLowerCase(), t.nombre])).values()] : nombresTurnosNegocio
     webTipos = filasTipos.filter((t) => t.activo).map((t) => ({ value: t.clave, label: t.etiqueta }))
     // promos de cada tipo (solo con el módulo "Promos de reservas" y en la configuración del negocio entero)
     if (ctx.modulosActivos.promos && !sedeAmb) {

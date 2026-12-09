@@ -4,7 +4,7 @@
  * Se guardan en reservas_web_config.turnos (negocio) y reservas_web_sedes.turnos (sede).
  */
 export type CorteTurno = { tipo: 'horas'; horas: number } | { tipo: 'hora'; hora: string }
-export interface TurnoWeb { nombre: string; horas: string[]; /** El cliente elige solo el turno y no ve horarios (migración 0125); el turno conserva sus horarios por detrás. */ sin_hora?: boolean; /** Días de la semana (0 = domingo … 6 = sábado); null = todos. */ dias: number[] | null; /** Claves de los tipos de reserva para los que rige el turno (ej. "show"); null = todos los tipos. */ tipos: string[] | null; corte: CorteTurno | null; mensaje: string | null }
+export interface TurnoWeb { nombre: string; horas: string[]; /** El cliente elige solo el turno y no ve horarios (migración 0125); el turno conserva sus horarios por detrás. */ sin_hora?: boolean; /** Días de la semana (0 = domingo … 6 = sábado); null = todos. */ dias: number[] | null; /** Claves de los tipos de reserva para los que rige el turno (ej. "show"); null = todos los tipos. */ tipos: string[] | null; corte: CorteTurno | null; mensaje: string | null; /** Período en que rige (AAAA-MM-DD, cualquiera de los dos opcional; migración 0127). Sin período rige siempre. */ desde?: string; hasta?: string }
 /** Lo que devuelve el sitio para cada turno del día. */
 export interface TurnoPublico { nombre: string; horas: string[]; cerrado: boolean; mensaje: string; /** El cliente elige solo el turno: no se le muestran los horarios. */ sin_hora?: boolean }
 
@@ -15,7 +15,8 @@ export function cuandoTexto(hora: string, slots: { hora: string; turno?: string 
 }
 
 export const MENSAJE_CORTE_DEFECTO = 'Sujeto a disponibilidad, por orden de llegada'
-export const MAX_TURNOS = 8
+export const MAX_TURNOS = 16
+const ISO = /^\d{4}-\d{2}-\d{2}$/
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/
 const normalizarHora = (h: string) => (/^\d{1,2}:\d{2}$/.test(h) ? h.padStart(5, '0') : h)
 
@@ -26,21 +27,32 @@ export function leerTurnos(raw: unknown): { ok: true; turnos: TurnoWeb[] } | { o
   if (!Array.isArray(v)) return { ok: false, error: 'Los turnos no son válidos' }
   if (v.length > MAX_TURNOS) return { ok: false, error: `Hasta ${MAX_TURNOS} turnos` }
   const turnos: TurnoWeb[] = []
-  const nombres = new Set<string>(), usadas = new Map<string, string>()
   for (const [i, t] of v.entries()) {
     const o = (t ?? {}) as Record<string, unknown>
     const nombre = String(o.nombre ?? '').trim().replace(/\s+/g, ' ')
     if (!nombre) return { ok: false, error: `Al turno ${i + 1} le falta el nombre` }
     if (nombre.length > 30) return { ok: false, error: `El nombre del turno “${nombre.slice(0, 20)}…” es muy largo (máximo 30 letras)` }
-    if (nombres.has(nombre.toLowerCase())) return { ok: false, error: `Hay dos turnos que se llaman “${nombre}”` }
-    nombres.add(nombre.toLowerCase())
     const horasCrudas = Array.isArray(o.horas) ? o.horas.map(String) : String(o.horas ?? '').split(/[\s,;]+/)
     const horas = [...new Set(horasCrudas.map((h) => h.trim()).filter(Boolean).map(normalizarHora))].sort()
     if (horas.length === 0) return { ok: false, error: `El turno “${nombre}” necesita al menos un horario` }
     if (horas.some((h) => !HORA.test(h))) return { ok: false, error: `Los horarios de “${nombre}” van como 13:00, 21:30 (separados por coma)` }
     if (horas.length > 24) return { ok: false, error: `“${nombre}”: hasta 24 horarios` }
     const dias = Array.isArray(o.dias) ? [...new Set(o.dias.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : []
-    for (const h of horas) { const otro = usadas.get(h); if (otro && !(dias.length > 0 && cruzaPocoDias(o, turnos, otro))) return { ok: false, error: `El horario ${h} está en dos turnos (“${otro}” y “${nombre}”)` }; usadas.set(h, nombre) }
+    const desde = String(o.desde ?? '').trim(), hasta = String(o.hasta ?? '').trim()
+    if (desde && !ISO.test(desde)) return { ok: false, error: `La fecha “desde” del turno “${nombre}” no es válida` }
+    if (hasta && !ISO.test(hasta)) return { ok: false, error: `La fecha “hasta” del turno “${nombre}” no es válida` }
+    if (desde && hasta && desde > hasta) return { ok: false, error: `En el turno “${nombre}” la fecha “hasta” es anterior a “desde”` }
+    const actual = { nombre, horas, dias: dias.length > 0 && dias.length < 7 ? dias : null, desde: desde || undefined, hasta: hasta || undefined }
+    for (const otro of turnos) {
+      if (!rigenJuntos(otro, actual)) continue   // no coinciden ningún día: pueden repetir nombre y horarios
+      if (otro.nombre.toLowerCase() === nombre.toLowerCase()) {
+        // mismo nombre y mismo día: solo vale si uno es la programación especial (con período) del otro (sin período)
+        if (!!(otro.desde || otro.hasta) === !!(desde || hasta)) return { ok: false, error: `Hay dos turnos que se llaman “${nombre}” y rigen el mismo día: distinguilos por los días o por el período (el que tiene período reemplaza al otro)` }
+        continue
+      }
+      const h = horas.find((x) => otro.horas.includes(x))
+      if (h) return { ok: false, error: `El horario ${h} está en dos turnos (“${otro.nombre}” y “${nombre}”) que rigen el mismo día` }
+    }
     let corte: CorteTurno | null = null
     const c = o.corte as Record<string, unknown> | null | undefined
     if (c && typeof c === 'object' && c.tipo) {
@@ -57,16 +69,30 @@ export function leerTurnos(raw: unknown): { ok: true; turnos: TurnoWeb[] } | { o
     const mensaje = String(o.mensaje ?? '').trim()
     if (mensaje.length > 120) return { ok: false, error: `El mensaje de “${nombre}” puede tener hasta 120 letras` }
     const tipos = Array.isArray(o.tipos) ? [...new Set(o.tipos.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[a-z0-9_-]{1,40}$/.test(x)))] : []
-    turnos.push({ nombre, horas, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, corte, mensaje: mensaje || null, ...(o.sin_hora === true ? { sin_hora: true } : {}) })
+    turnos.push({ nombre, horas, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, corte, mensaje: mensaje || null, ...(o.sin_hora === true ? { sin_hora: true } : {}), ...(desde ? { desde } : {}), ...(hasta ? { hasta } : {}) })
   }
   return { ok: true, turnos }
 }
 
-/** Un mismo horario puede estar en dos turnos solo si esos turnos rigen en días distintos (por ejemplo, desayuno de fin de semana y de semana). */
-function cruzaPocoDias(actual: Record<string, unknown>, previos: TurnoWeb[], nombreOtro: string): boolean {
-  const otro = previos.find((p) => p.nombre === nombreOtro)
-  const dias = Array.isArray(actual.dias) ? actual.dias.map(Number) : []
-  return !!otro?.dias && !otro.dias.some((d) => dias.includes(d))
+/** ¿Los dos turnos pueden regir el mismo día? Coinciden si comparten algún día de la semana (sin días = todos) y sus períodos se tocan (sin período = siempre). */
+export function rigenJuntos(a: Pick<TurnoWeb, 'dias' | 'desde' | 'hasta'>, b: Pick<TurnoWeb, 'dias' | 'desde' | 'hasta'>): boolean {
+  const comparten = !a.dias || !b.dias || a.dias.some((d) => b.dias!.includes(d))
+  const seTocan = (a.desde ?? '0000-00-00') <= (b.hasta ?? '9999-99-99') && (b.desde ?? '0000-00-00') <= (a.hasta ?? '9999-99-99')
+  return comparten && seTocan
+}
+
+/** ¿Rige el turno ese día (AAAA-MM-DD)? Mismo criterio que app.turnos_del_dia, sin la regla de reemplazo. */
+export const turnoRigeEn = (t: Pick<TurnoWeb, 'dias' | 'desde' | 'hasta'>, fecha: string) =>
+  (!t.dias || t.dias.includes(new Date(fecha + 'T12:00:00Z').getUTCDay())) && (!t.desde || fecha >= t.desde) && (!t.hasta || fecha <= t.hasta)
+
+/**
+ * Los turnos que se ofrecen ese día: los que rigen y, si hay uno con período y otro sin período con el mismo nombre, solo el que tiene período
+ * (la programación especial reemplaza a la convencional). Igual que app.turnos_del_dia en la base.
+ */
+export function turnosDelDia<T extends Pick<TurnoWeb, 'nombre' | 'dias' | 'desde' | 'hasta'>>(turnos: T[], fecha: string): T[] {
+  const rigen = turnos.filter((t) => turnoRigeEn(t, fecha))
+  const conPeriodo = (t: T) => !!(t.desde || t.hasta)
+  return rigen.filter((t) => conPeriodo(t) || !rigen.some((o) => conPeriodo(o) && o.nombre.toLowerCase() === t.nombre.toLowerCase()))
 }
 
 /** Los turnos guardados, leídos con tolerancia (lo que salga mal formado se ignora): para mostrarlos al editar. */
