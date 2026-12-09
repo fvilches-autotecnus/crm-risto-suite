@@ -103,3 +103,33 @@ export function turnosGuardados(raw: unknown): TurnoWeb[] {
     return r.ok ? r.turnos : []
   })
 }
+
+/**
+ * Cambia lo que ofrece un turno entre dos fechas: parte de lo que ya rige esos días (el convencional o una programación especial anterior), suma y saca tipos
+ * y lo deja como programación especial con "desde" y "hasta". Una programación especial anterior del mismo turno que se cruza se recorta (o se parte en dos).
+ * `todos` = claves de todos los tipos activos (un turno sin lista de tipos ofrece todos). Si quedan todos, la lista queda vacía (= todos, también los que se agreguen después).
+ */
+export function aplicarCambioTurno(turnos: TurnoWeb[], nombre: string, desde: string, hasta: string, activar: string[], quitar: string[], todos: string[]): { ok: true; turnos: TurnoWeb[] } | { ok: false; error: string } {
+  const k = nombre.trim().toLowerCase()
+  const sumar = (f: string, n: number) => new Date(Date.parse(f + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10)
+  const fuentes: TurnoWeb[] = []
+  for (let f = desde; f <= hasta; f = sumar(f, 1)) for (const t of turnosDelDia(turnos, f)) if (t.nombre.toLowerCase() === k && !fuentes.includes(t)) fuentes.push(t)
+  if (fuentes.length === 0) return { ok: false, error: `El turno “${nombre}” no rige en esas fechas` }
+  const nuevos: TurnoWeb[] = []
+  for (const s of fuentes) {
+    const lista = [...new Set([...(s.tipos ?? todos), ...activar])].filter((t) => !quitar.includes(t))
+    if (lista.length === 0) return { ok: false, error: `No podés sacar todos los tipos de “${nombre}”: si querés cerrarlo, marcá “No se ofrece este turno en estas fechas”` }
+    nuevos.push({ ...s, tipos: todos.length > 0 && todos.every((t) => lista.includes(t)) ? null : lista, desde, hasta })
+  }
+  const resultado: TurnoWeb[] = []
+  let ultimo = -1
+  for (const t of turnos) {
+    const mismo = t.nombre.toLowerCase() === k
+    const cruza = mismo && (t.desde || t.hasta) && (t.desde ?? '0000-00-00') <= hasta && (t.hasta ?? '9999-99-99') >= desde
+    if (!cruza) { resultado.push(t); if (mismo) ultimo = resultado.length - 1; continue }
+    if (!t.desde || t.desde < desde) { resultado.push({ ...t, hasta: sumar(desde, -1) }); ultimo = resultado.length - 1 }
+    if (!t.hasta || t.hasta > hasta) { resultado.push({ ...t, desde: sumar(hasta, 1) }); ultimo = resultado.length - 1 }
+  }
+  resultado.splice(ultimo + 1, 0, ...nuevos)   // junto al resto de ese turno: el sitio muestra los turnos en el orden en que están
+  return { ok: true, turnos: resultado }
+}

@@ -5,7 +5,7 @@ import { getContexto, type Contexto } from '@/lib/context'
 import { falloAlcance } from '@/lib/config-tecnica'
 import { createAdminClient } from '@/lib/supabase/server'
 import { sumarDias } from '@/lib/fechas'
-import { leerTurnos, turnosGuardados, type TurnoWeb } from '@/lib/turnos-web'
+import { aplicarCambioTurno, leerTurnos, turnosGuardados, type TurnoWeb } from '@/lib/turnos-web'
 import { agregarFechaBloqueada, borrarFechaBloqueada } from './actions'
 import type { ActionResult } from './actions'
 
@@ -14,7 +14,7 @@ const MAX_DIAS = 62
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
 
 /** Un turno de un día del calendario, tal como lo resuelve el sitio de reservas (ver public.programacion_calendario). */
-export interface TurnoDia { nombre: string; horas: string[]; sin_hora: boolean; especial: boolean; bloqueado: boolean; tipos: string[]; reservas: number; personas: number }
+export interface TurnoDia { nombre: string; horas: string[]; sin_hora: boolean; especial: boolean; bloqueado: boolean; /** Tipos que se ofrecen en el turno ese día. */ tipos: string[]; /** Tipos que ese día se podrían ofrecer en el turno (activos, rigen ese día y admiten el turno). */ posibles: string[]; reservas: number; personas: number }
 export interface DiaProg { fecha: string; abierto: boolean; turnos: TurnoDia[] }
 export interface BloqueoProg { id: string; fecha: string; fecha_hasta: string | null; sin_fin: boolean; hora_desde: string | null; hora_hasta: string | null; motivo: string | null; sucursal_id: string | null }
 export interface ShowProg { id: string; titulo: string; fecha: string; hora: string | null; turnos: string[]; visible: boolean }
@@ -87,39 +87,35 @@ export async function cargarCalendario(desde: string, hasta: string, sede: strin
 
 export interface CambioTurno {
   nombre: string
-  /** Días de la semana en que rige durante el período (vacío = todos). */
-  dias: number[]
-  /** Claves de los tipos de reserva que se ofrecen (vacío = todos). */
-  tipos: string[]
+  /** Tipos que hay que sumar a lo que el turno ya ofrece en esas fechas. */
+  activar: string[]
+  /** Tipos que hay que sacar. */
+  quitar: string[]
 }
 
 /**
- * Programa un rango de fechas: para cada turno elegido crea su versión especial (mismo nombre, con "desde" y "hasta") con los días y tipos indicados.
- * Mientras dure el período reemplaza al turno convencional del mismo nombre; pasado, vuelve el convencional solo.
+ * Cambia lo que ofrece un turno en un rango de fechas: parte de lo que ya rige esos días (el convencional o una programación especial anterior),
+ * suma y saca los tipos pedidos y lo guarda como programación especial con "desde" y "hasta". Mientras dure reemplaza al turno convencional del mismo
+ * nombre; pasado el período vuelve el convencional solo. Una programación especial anterior que se cruza se recorta (o se parte en dos) para dejar lugar.
  */
 export async function programarRango(input: { desde: string; hasta: string; sede: string | null; cambios: CambioTurno[] }): Promise<ActionResult> {
   const { ctx, error } = await permiso(true); if (error) return fail(error)
   const { desde, hasta, sede } = input
   if (!rangoValido(desde, hasta)) return fail(`Elegí un rango de hasta ${MAX_DIAS} días`)
   if (!sedeValida(ctx, sede)) return fail('La sede no es válida')
-  if (!Array.isArray(input.cambios) || input.cambios.length === 0) return fail('Elegí al menos un turno para cambiar')
+  if (!Array.isArray(input.cambios) || input.cambios.length === 0) return fail('No hay nada para cambiar')
   const { turnos, origen } = await turnosFuente(ctx, sede)
   if (origen === 'negocio' && sede && !ctx.sinRestriccionSede) return fail('Los turnos de esta sede son los del negocio: solo quien administra todo el negocio puede cambiarlos')
+  const { data: tiposDb } = await ctx.supabase.from('reserva_tipos').select('clave').eq('negocio_id', ctx.negocio.id).eq('activo', true).order('orden')
+  const todos = (tiposDb ?? []).map((t) => t.clave as string)
+  const claves = new Set(todos)
   let actuales = [...turnos]
-  const { data: tiposDb } = await ctx.supabase.from('reserva_tipos').select('clave').eq('negocio_id', ctx.negocio.id)
-  const claves = new Set((tiposDb ?? []).map((t) => t.clave as string))
   for (const c of input.cambios) {
-    const nombre = String(c.nombre ?? '').trim()
-    const base = actuales.find((t) => t.nombre.toLowerCase() === nombre.toLowerCase() && !t.desde && !t.hasta)
-    if (!base) return fail(`No hay un turno convencional llamado “${nombre}”`)
-    const dias = [...new Set((c.dias ?? []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
-    const tipos = [...new Set((c.tipos ?? []).map(String).filter((t) => claves.has(t)))]
-    // una programación especial anterior del mismo turno que se cruza: la que está adentro del rango se reemplaza; si solo se cruza en parte, hay que quitarla antes
-    const cruzadas = actuales.filter((t) => t.nombre.toLowerCase() === nombre.toLowerCase() && (t.desde || t.hasta) && (t.desde ?? '0000-00-00') <= hasta && (t.hasta ?? '9999-99-99') >= desde)
-    const afuera = cruzadas.find((t) => !t.desde || !t.hasta || t.desde < desde || t.hasta > hasta)
-    if (afuera) return fail(`Ya hay una programación especial de “${base.nombre}” que se cruza con esas fechas (${afuera.desde ?? '…'} a ${afuera.hasta ?? '…'}). Quitala primero o elegí otro rango.`)
-    actuales = actuales.filter((t) => !cruzadas.includes(t))
-    actuales.splice(actuales.indexOf(base) + 1, 0, { ...base, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, desde, hasta })   // justo después del convencional: el sitio muestra los turnos en el orden en que están
+    const activar = [...new Set((c.activar ?? []).map(String).filter((t) => claves.has(t)))], quitar = [...new Set((c.quitar ?? []).map(String).filter((t) => claves.has(t)))]
+    if (activar.length === 0 && quitar.length === 0) continue
+    const r = aplicarCambioTurno(actuales, c.nombre, desde, hasta, activar, quitar, todos)
+    if (!r.ok) return fail(r.error)
+    actuales = r.turnos
   }
   const e = await guardarTurnos(ctx, sede, origen, actuales)
   return e ? fail(e) : { ok: true }
