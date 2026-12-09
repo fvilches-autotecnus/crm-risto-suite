@@ -576,8 +576,28 @@ export async function guardarUbicacion(_prev: ActionResult | null, fd: FormData)
   if (!nombre) return fail('Falta el nombre de la ubicación')
   if (sedeId && !ctx.sedes.some((x) => x.id === sedeId)) return fail('La sede no es válida')
   if (!sedeId && !ctx.sinRestriccionSede) return fail('Elegí una sede: no tenés alcance sobre todo el negocio')
-  const { error } = await ctx.supabase.from('ubicaciones').insert({ negocio_id: ctx.negocio.id, sucursal_id: sedeId, nombre, orden: 99 })
+  // la nueva queda al final de la lista: el orden decide cuál se llena primero con «cualquier ubicación disponible»
+  const { data: ult } = await ctx.supabase.from('ubicaciones').select('orden').eq('negocio_id', ctx.negocio.id).order('orden', { ascending: false }).limit(1).maybeSingle()
+  const { error } = await ctx.supabase.from('ubicaciones').insert({ negocio_id: ctx.negocio.id, sucursal_id: sedeId, nombre, orden: ((ult?.orden as number | undefined) ?? 0) + 1 })
   if (error) return fail(error.code === '23505' ? 'Esa ubicación ya existe' : 'No se pudo guardar la ubicación')
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}
+
+/** Sube o baja una ubicación en la lista. El orden manda cuál se llena primero cuando el cliente reserva con «cualquier ubicación disponible». */
+export async function moverUbicacion(id: string, dir: 'subir' | 'bajar'): Promise<ActionResult> {
+  const ctx = await getContexto()
+  if (!ctx.puedeAdministrar) return fail('No tenés permiso para editar ubicaciones')
+  const { data } = await ctx.supabase.from('ubicaciones').select('id').eq('negocio_id', ctx.negocio.id).eq('activo', true).order('orden').order('nombre')
+  const ids = (data ?? []).map((x) => x.id as string)
+  const i = ids.indexOf(id), j = dir === 'subir' ? i - 1 : i + 1
+  if (i < 0) return fail('No se encontró la ubicación')
+  if (j < 0 || j >= ids.length) return { ok: true }
+  ;[ids[i], ids[j]] = [ids[j], ids[i]]
+  for (let k = 0; k < ids.length; k++) {
+    const { error } = await ctx.supabase.from('ubicaciones').update({ orden: k + 1 }).eq('id', ids[k]).eq('negocio_id', ctx.negocio.id)
+    if (error) return fail('No se pudo cambiar el orden')
+  }
   revalidatePath('/', 'layout')
   return { ok: true }
 }

@@ -107,9 +107,12 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   const ubicaciones = ubicacionesDe(sedeId)
   const puedeElegirDe = (id: string) => (conSedes ? !!sedes.find((s) => s.id === id && s.elegir_mesa && s.tiene_plano) : cfg.elegir_mesa)
   const puedeElegir = puedeElegirDe(sedeId)
-  const [ubicacion, setUbicacion] = useState(ubicacionesDe(sedeId)[0] ?? '')
   // "Cualquier ubicación disponible": el cliente no elige lugar ni mesa; la disponibilidad respeta el aforo de cada ubicación y el local le asigna una al registrar
   const ofreceCualquiera = cfg.cualquier_ubicacion && ubicaciones.length >= 2
+  // Ubicación automática: ni siquiera se muestra el selector; siempre se reserva con "cualquier ubicación" y el local asigna la primera con lugar (en el orden de las ubicaciones)
+  const automatica = ofreceCualquiera && cfg.ubicacion_automatica
+  const ubicInicial = (id: string) => { const cf = { ...cfgBase, ...(conSedes ? porSede[id]?.cfg ?? {} : {}) }; const us = ubicacionesDe(id); return cf.cualquier_ubicacion && cf.ubicacion_automatica && us.length >= 2 ? '*' : us[0] ?? '' }
+  const [ubicacion, setUbicacion] = useState(ubicInicial(sedeId))
   const cualquiera = ofreceCualquiera && ubicacion === '*'
   const etiquetaCualquiera = cfg.texto_cualquier_ubicacion?.trim() || 'Cualquier ubicación disponible'
   const ubicTexto = (u: string | null) => (u === '*' ? etiquetaCualquiera : u)
@@ -129,7 +132,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
     const t = q.get('tipo'); if (t && tipos.some((x) => x.value === t)) setTipo(t)   // enlace que ya trae el tipo de reserva elegido
     // enlace de un show: ya trae la fecha (dentro de lo que se puede reservar) y la ubicación del show
     const f = q.get('fecha'); if (f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f >= hoy && f <= sumarDias(hoy, cfgBase.dias_adelante)) setFecha(f)
-    const u = q.get('ubicacion'); const hit = u ? ubicaciones.find((x) => sinTildes(x) === sinTildes(u)) : null; if (hit) setUbicacion(hit)
+    const u = q.get('ubicacion'); const hit = u ? ubicaciones.find((x) => sinTildes(x) === sinTildes(u)) : null; if (hit && !automatica) setUbicacion(hit)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [slots, setSlots] = useState<SlotWeb[] | null>(null)
   const [turnos, setTurnos] = useState<TurnoPublico[]>([])
@@ -166,7 +169,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
       const url = new URL(destino); if (campana && !url.searchParams.has('c')) url.searchParams.set('c', campana)
       window.location.assign(url.toString()); return
     }
-    setSedeId(id); setUbicacion(ubicacionesDe(id)[0] ?? ''); setHora(''); setSel([]); setSlots(null); setModo(puedeElegirDe(id) ? null : 'asesor') }
+    setSedeId(id); setUbicacion(ubicInicial(id)); setHora(''); setSel([]); setSlots(null); setModo(puedeElegirDe(id) ? null : 'asesor') }
   // enlace directo a una sede: /reservar/<negocio>?sede=<nombre de la sede>
   useEffect(() => {
     if (!conSedes || sedeId) return
@@ -277,7 +280,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
     const turnoSinHora = cuando(r.hora) !== r.hora ? cuando(r.hora) : ''
     const texto = renderPlantillaWA(plantilla, {
       negocio: tituloSitio || cfg.titulo || nombre, codigo: r.codigo, sede: r.sede ?? '', nombre_pila: form.nombre.trim(), apellido: form.apellido.trim(), cumple: form.cumple_dia && form.cumple_mes ? `${form.cumple_dia.padStart(2, '0')}-${form.cumple_mes.padStart(2, '0')}` : '', nombre: unirNombre(form.nombre, form.apellido), dia: fechaTxt(r.fecha), hora: turnoSinHora && plantilla.includes('{turno}') ? '' : turnoSinHora || r.hora, turno: turnoSinHora, personas: String(r.personas),
-      ubicacion: r.ubicacion ?? (cualquiera ? etiquetaCualquiera : ''), tipo: tipoTxt, promo: promoElegida ? (resumenPromoElegida({ nombre: promoElegida.nombre, modo: promoElegida.modo, personas: r.personas, total: totalPromo({ precio: promoElegida.precio, modo_precio: promoElegida.modo }, r.personas) }) ?? '') : '', mesa: r.mesas ? r.mesas : puedeElegir ? 'que la elija el local' : '', comentarios: form.observaciones.trim(),
+      ubicacion: automatica ? '' : r.ubicacion ?? (cualquiera ? etiquetaCualquiera : ''), tipo: tipoTxt, promo: promoElegida ? (resumenPromoElegida({ nombre: promoElegida.nombre, modo: promoElegida.modo, personas: r.personas, total: totalPromo({ precio: promoElegida.precio, modo_precio: promoElegida.modo }, r.personas) }) ?? '') : '', mesa: r.mesas ? r.mesas : puedeElegir ? 'que la elija el local' : '', comentarios: form.observaciones.trim(),
     })
     return `https://wa.me/${(r.whatsapp || sede?.whatsapp || whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`
   }
@@ -322,7 +325,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
           <div className="card space-y-1 p-4 text-left text-sm">
             {resultado.sede && <p><span className="text-rs-muted">Sede:</span> <b>{resultado.sede}</b></p>}
             <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuando(resultado.hora)}</p>
-            <p><span className="text-rs-muted">Personas:</span> <b>{resultado.personas}</b>{resultado.ubicacion || cualquiera ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{resultado.ubicacion ?? etiquetaCualquiera}</b></> : null}</p>
+            <p><span className="text-rs-muted">Personas:</span> <b>{resultado.personas}</b>{(resultado.ubicacion || cualquiera) && !automatica ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{resultado.ubicacion ?? etiquetaCualquiera}</b></> : null}</p>
             {(resultado.mesas || puedeElegir) && <p><span className="text-rs-muted">Mesa:</span> <b>{resultado.mesas ? tr(`Mesa ${resultado.mesas} (la confirmamos con vos)`) : 'La elige un asesor'}</b></p>}
           </div>
           {resultado.mensaje && <p className="whitespace-pre-line text-sm text-rs-muted">{resultado.mensaje}</p>}
@@ -402,7 +405,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
             </div>
           )}
           {showsDelDia.map((s) => <TarjetaShow key={s.id} show={s} aviso="Ese día hay show" />)}
-          {ubicaciones.length > 0 && <div><span className="label">Ubicación</span><div className="flex flex-wrap gap-2">{ubicaciones.map((u) => <button key={u} type="button" onClick={() => { setUbicacion(u); setSel([]); setModo(puedeElegir ? null : 'asesor') }} aria-pressed={ubicacion === u} className={chip(ubicacion === u)}>{u}</button>)}{ofreceCualquiera && <button type="button" onClick={() => { setUbicacion('*'); setSel([]); setModo('asesor') }} aria-pressed={cualquiera} className={chip(cualquiera)}>{etiquetaCualquiera}</button>}</div></div>}
+          {ubicaciones.length > 0 && !automatica && <div><span className="label">Ubicación</span><div className="flex flex-wrap gap-2">{ubicaciones.map((u) => <button key={u} type="button" onClick={() => { setUbicacion(u); setSel([]); setModo(puedeElegir ? null : 'asesor') }} aria-pressed={ubicacion === u} className={chip(ubicacion === u)}>{u}</button>)}{ofreceCualquiera && <button type="button" onClick={() => { setUbicacion('*'); setSel([]); setModo('asesor') }} aria-pressed={cualquiera} className={chip(cualquiera)}>{etiquetaCualquiera}</button>}</div></div>}
           {tipos.length === 0 && <p role="status" className="rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{tr('Ese día no hay reservas disponibles por acá. Probá con otro día.')}</p>}
           {tipos.length > 1 && <div><span className="label">Tipo de reserva</span><div className="flex flex-wrap gap-2">{tipos.map((t) => <button key={t.value} type="button" onClick={() => setTipo(t.value)} aria-pressed={tipo === t.value} className={chip(tipo === t.value)}>{t.label}</button>)}</div></div>}
           {(tipoSel?.descripcion || promos.length > 0) && (

@@ -25,18 +25,20 @@ const MOTIVO: Record<string, string> = { completo: 'Completo', pasado: 'Ya pasó
 const ESTADO: Record<string, string> = { nueva: 'Pendiente de confirmación', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Pago en revisión', cancelada: 'Cancelada', no_show: 'No asistió' }
 
 /** Ver, cancelar o modificar una reserva desde su link. Pedirlo NO cambia nada: se arma un mensaje de WhatsApp y el cambio se aplica cuando llega desde el teléfono de la reserva. */
-export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo' }: { slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante }) {
+export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo', ubicacionAutomatica = false }: { slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante; ubicacionAutomatica?: boolean }) {
   const tr = (t: string) => traducir(variante, t)
   const r = info.reserva
   const [modo, setModo] = useState<'cancelar' | 'modificar' | null>(null)
   const [fecha, setFecha] = useState(r.fecha)
   const [personas, setPersonas] = useState(r.personas ?? 2)
   const [hora, setHora] = useState(r.hora ?? '')
-  const [ubic, setUbic] = useState(r.ubicacion ?? '')   // '' = la que tiene · '*' = cualquier ubicación disponible
+  // Con ubicación automática el cliente no elige sector: al modificar se vuelve a asignar la primera ubicación con lugar ('*')
+  const automatica = ubicacionAutomatica && !!info.permite_cualquiera
+  const [ubic, setUbic] = useState(automatica ? '*' : r.ubicacion ?? '')   // '' = la que tiene · '*' = cualquier ubicación disponible
   const ubicaciones = info.ubicaciones ?? []
   const etiquetaCualquiera = info.texto_cualquiera?.trim() || 'Cualquier ubicación disponible'
   const ubicTexto = (u: string) => (u === '*' ? etiquetaCualquiera : u)
-  const igualUbic = (ubic || '') === (r.ubicacion ?? '')
+  const igualUbic = automatica || (ubic || '') === (r.ubicacion ?? '')   // con ubicación automática no hay elección de sector que comparar
   const [slots, setSlots] = useState<SlotWeb[] | null>(null)
   const [turnos, setTurnos] = useState<TurnoPublico[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -111,7 +113,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
   const enviar = () => {
     setError(null)
     start(async () => {
-      const x = await pedirAccionReserva(slug, codigo, modo === 'cancelar' ? { tipo: 'cancelar' } : { tipo: 'modificar', fecha, hora, personas, ubicacion: igualUbic ? '' : ubic, mesas: modoMesa === 'elegir' ? sel : [] })
+      const x = await pedirAccionReserva(slug, codigo, modo === 'cancelar' ? { tipo: 'cancelar' } : { tipo: 'modificar', fecha, hora, personas, ubicacion: automatica ? '*' : igualUbic ? '' : ubic, mesas: modoMesa === 'elegir' ? sel : [] })
       if (!x.ok) { setError(x.error); return }
       setListo(x); window.scrollTo({ top: 0, behavior: 'smooth' }); window.location.href = urlWA(x)
     })
@@ -146,7 +148,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
         <section className="card space-y-1 p-4 text-sm">
           <p className="text-lg font-bold"><span className="text-rs-lime">#{r.numero}</span> · {r.nombre}</p>
           <p><CalendarClock size={14} className="mr-1 inline text-rs-muted" /><b className="capitalize">{fechaTxt(r.fecha)}</b>{r.hora ? ` · ${r.hora}` : ''}</p>
-          <p><Users size={14} className="mr-1 inline text-rs-muted" />{r.personas ?? '—'} personas{r.sede ? ` · ${r.sede}` : ''}{r.ubicacion ? ` · ${r.ubicacion}` : ''}</p>
+          <p><Users size={14} className="mr-1 inline text-rs-muted" />{r.personas ?? '—'} personas{r.sede ? ` · ${r.sede}` : ''}{r.ubicacion && !automatica ? ` · ${r.ubicacion}` : ''}</p>
           {info.mesas && <p className="text-sm"><span className="text-rs-muted">Mesa:</span> <b>{info.mesas}</b></p>}
           <p className="text-xs text-rs-muted">Estado: <b className="text-rs-text">{ESTADO[r.estado] ?? r.estado}</b></p>
         </section>
@@ -182,7 +184,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
                   <button type="button" onClick={() => setPersonas((p) => Math.min(cfg.personas_max, p + 1))} aria-label="Una persona más" className="grid h-7 w-7 place-items-center rounded-full hover:bg-rs-raised"><Plus size={14} /></button>
                 </div></div>
             </div>
-            {(ubicaciones.length > 1 || info.permite_cualquiera) && (
+            {!automatica && (ubicaciones.length > 1 || info.permite_cualquiera) && (
               <div><span className="label">Ubicación</span>
                 <div className="flex flex-wrap gap-2">
                   {ubicaciones.map((u) => <button key={u} type="button" onClick={() => setUbic(u)} aria-pressed={ubic === u} className={'inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium transition ' + (ubic === u ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : 'border-rs-control text-rs-muted hover:border-rs-lime/40 hover:text-rs-text')}>{u}</button>)}

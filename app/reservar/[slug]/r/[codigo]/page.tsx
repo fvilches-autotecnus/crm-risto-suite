@@ -21,7 +21,8 @@ export default async function ReservaPage({ params }: { params: Promise<{ slug: 
   const { data } = await admin.rpc('web_reserva_info', { p: { negocio: slug, codigo } })
   const info = data as (InfoReserva & { ok: boolean }) | null
   if (!info?.ok) return noEncontrada
-  const [{ data: neg }, { data: cal }] = await Promise.all([admin.from('negocios').select('zona_horaria').eq('slug', slug).maybeSingle(), admin.rpc('web_calendario', { p: { negocio: slug } })])
+  const [{ data: neg }, { data: cal }] = await Promise.all([admin.from('negocios').select('id, zona_horaria').eq('slug', slug).maybeSingle(), admin.rpc('web_calendario', { p: { negocio: slug } })])
+  const { data: cfgWeb } = neg?.id ? await admin.from('reservas_web_config').select('ubicacion_automatica').eq('negocio_id', neg.id).maybeSingle() : { data: null }
   const cerr = ((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}
-  return <GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} />
+  return <GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} ubicacionAutomatica={cfgWeb?.ubicacion_automatica === true} />
 }

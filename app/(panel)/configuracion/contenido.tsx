@@ -133,11 +133,11 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
   let cfgRes: ConfigReservas | null = null
   if (mods.reservas && ctx.puedeAdministrar) {
     const [{ data: c }, { data: ts }, { data: hs }] = await Promise.all([
-      supabase.from('reservas_web_config').select('activo, elegir_mesa, sin_whatsapp, tipos, horarios, dias_adelante, horas_anticipacion, personas_min, personas_max, personas_sin_reserva, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, validez_horas, max_mesas, cualquier_ubicacion, texto_cualquier_ubicacion, pedir_cumple, horarios_dias, turnos, escasez_modo, escasez_umbral, escasez_texto, marca, tolerancia_min').eq('negocio_id', negocio.id).maybeSingle(),
+      supabase.from('reservas_web_config').select('activo, elegir_mesa, sin_whatsapp, tipos, horarios, dias_adelante, horas_anticipacion, personas_min, personas_max, personas_sin_reserva, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, validez_horas, max_mesas, cualquier_ubicacion, ubicacion_automatica, texto_cualquier_ubicacion, pedir_cumple, horarios_dias, turnos, escasez_modo, escasez_umbral, escasez_texto, marca, tolerancia_min').eq('negocio_id', negocio.id).maybeSingle(),
       supabase.from('reservas').select('tipo_reserva').eq('negocio_id', negocio.id).limit(10000),
       supabase.from('reservas').select('hora').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', sumarDias(hoy, -120)).lte('fecha', hoy).not('hora', 'is', null).limit(10000),
     ])
-    webCfg = { activo: false, elegir_mesa: true, sin_whatsapp: false, tipos: [], horarios: [], dias_adelante: 60, horas_anticipacion: 2, personas_min: 1, personas_max: 12, mensaje: null, modo_prueba: true, titulo: null, subtitulo: null, texto_whatsapp: null, validez_horas: 48, max_mesas: 6, cualquier_ubicacion: true, texto_cualquier_ubicacion: null, pedir_cumple: true, ...(c ?? {}), turnos: turnosGuardados(c?.turnos) } as ConfigReservasWeb
+    webCfg = { activo: false, elegir_mesa: true, sin_whatsapp: false, tipos: [], horarios: [], dias_adelante: 60, horas_anticipacion: 2, personas_min: 1, personas_max: 12, mensaje: null, modo_prueba: true, titulo: null, subtitulo: null, texto_whatsapp: null, validez_horas: 48, max_mesas: 6, cualquier_ubicacion: true, ubicacion_automatica: false, texto_cualquier_ubicacion: null, pedir_cumple: true, ...(c ?? {}), turnos: turnosGuardados(c?.turnos) } as ConfigReservasWeb
     // catálogo de tipos de reserva (el que configura el dueño) + los que el bot creó y todavía no tienen nombre
     const [catalogo, cr, { data: apert }, { data: extras }, { data: negEstado }, { data: reglasConf }] = await Promise.all([
       cargarTiposReserva(ctx, null), cargarConfigReservas(ctx, sedeAmb?.id ?? null),

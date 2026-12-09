@@ -2,7 +2,7 @@
 
 import { CHIP_DIA } from '@/lib/chips'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useConfirm, useResultado, useToast } from '@/components/feedback'
 import { FechaInput, HoraInput, TelefonoInput } from '@/components/inputs'
 import Modal from '@/components/modal'
@@ -11,7 +11,7 @@ import { Spinner } from '@/components/ui'
 import { EstadoGuardado, estadoDeFormulario } from '@/components/estado-guardado'
 import { guardarTicketReservas } from '../actions'
 import type { TicketReservas } from '@/lib/ticket'
-import { agregarFechaBloqueada, alternarSede, borrarFechaBloqueada, borrarRegla, borrarUbicacion, eliminarSede, guardarAforo, guardarFuncionesNegocio, guardarRegla, guardarSede, guardarUbicacion, guardarWebhookCliente, guardarWebhookPedidos, guardarWebhookSede, probarWebhookCliente, probarWebhookPedidos, quitarWebhookSede, type ActionResult } from '../actions'
+import { agregarFechaBloqueada, alternarSede, borrarFechaBloqueada, borrarRegla, borrarUbicacion, eliminarSede, guardarAforo, guardarFuncionesNegocio, guardarRegla, guardarSede, guardarUbicacion, moverUbicacion, guardarWebhookCliente, guardarWebhookPedidos, guardarWebhookSede, probarWebhookCliente, probarWebhookPedidos, quitarWebhookSede, type ActionResult } from '../actions'
 import { guardarModulos } from '../modulos-actions'
 import { guardarSesionesWaha } from '../conexion-actions'
 import ModulosPicker from '@/components/modulos-picker'
@@ -572,6 +572,9 @@ export function UbicacionesPanel({ ubicaciones, sedes, puedeTodas }: { ubicacion
         {ubicaciones.length === 0 && <li className="text-sm text-rs-muted">Sin ubicaciones: el formulario de reservas no las pide.</li>}
         {ubicaciones.map((u, i) => (
           <li key={u.id} className="reveal inline-flex items-center gap-2 rounded-full bg-rs-raised px-3 py-1 text-sm" style={{ ['--i' as string]: i }}>
+            {ubicaciones.length > 1 && <span className="mr-0.5 inline-flex items-center text-rs-muted"><span className="mr-1 text-xs tabular-nums" title="Orden en que se llena con «cualquier ubicación disponible»">{i + 1}</span>
+              <button disabled={borrando || i === 0} onClick={() => start(async () => { const r = await moverUbicacion(u.id, 'subir'); if (!r.ok) toast({ tipo: 'error', texto: r.error ?? 'Error' }) })} aria-label={`Subir ${u.nombre}`} className="rounded p-0.5 transition hover:text-rs-text disabled:opacity-30"><ArrowUp size={13} /></button>
+              <button disabled={borrando || i === ubicaciones.length - 1} onClick={() => start(async () => { const r = await moverUbicacion(u.id, 'bajar'); if (!r.ok) toast({ tipo: 'error', texto: r.error ?? 'Error' }) })} aria-label={`Bajar ${u.nombre}`} className="rounded p-0.5 transition hover:text-rs-text disabled:opacity-30"><ArrowDown size={13} /></button></span>}
             {u.nombre}{sedes.length > 0 && <span className="text-xs text-rs-muted">· {nombreSede(u.sucursal_id) ?? 'todas las sedes'}</span>}
             <button
               disabled={borrando}

@@ -7,12 +7,14 @@ export interface CfgSitio {
   elegir_mesa: boolean; dias_adelante: number; personas_min: number; personas_max: number; mensaje: string | null; modo_prueba: boolean
   titulo: string | null; subtitulo: string | null; texto_whatsapp: string | null; max_mesas: number
   cualquier_ubicacion: boolean; texto_cualquier_ubicacion: string | null; pedir_cumple: boolean; tolerancia_min: number | null
+  /** El sitio no muestra el selector de ubicación: se reserva siempre con «cualquier ubicación disponible» y el local asigna la primera con lugar. */
+  ubicacion_automatica: boolean
   /** Cantidades de personas que no se reservan por el sitio (se atienden por orden de llegada). */
   personas_sin_reserva: number[]
 }
 
 /** Columnas de reservas_web_config que lee el sitio público (activo y tipos se usan del lado del servidor). */
-export const COLUMNAS_CFG_SITIO = 'activo, tipos, elegir_mesa, dias_adelante, personas_min, personas_max, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, max_mesas, cualquier_ubicacion, texto_cualquier_ubicacion, pedir_cumple, tolerancia_min, personas_sin_reserva'
+export const COLUMNAS_CFG_SITIO = 'activo, tipos, elegir_mesa, dias_adelante, personas_min, personas_max, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, max_mesas, cualquier_ubicacion, texto_cualquier_ubicacion, pedir_cumple, tolerancia_min, personas_sin_reserva, ubicacion_automatica'
 
 /** Los ajustes que una sede puede pisar con los suyos (config_sedes.web); el resto es siempre del negocio. */
 export const CLAVES_CFG_SEDE = ['dias_adelante', 'personas_min', 'personas_max', 'titulo', 'subtitulo', 'texto_whatsapp', 'max_mesas', 'cualquier_ubicacion', 'texto_cualquier_ubicacion', 'pedir_cumple', 'tolerancia_min'] as const satisfies readonly (keyof CfgSitio)[]
@@ -24,6 +26,7 @@ export function cfgSitio(c: Record<string, unknown>): CfgSitio {
     mensaje: c.mensaje as string | null, modo_prueba: c.modo_prueba !== false, titulo: c.titulo as string | null, subtitulo: c.subtitulo as string | null,
     texto_whatsapp: c.texto_whatsapp as string | null, max_mesas: (c.max_mesas as number | null) ?? 6, cualquier_ubicacion: c.cualquier_ubicacion !== false,
     texto_cualquier_ubicacion: c.texto_cualquier_ubicacion as string | null, pedir_cumple: c.pedir_cumple !== false, tolerancia_min: (c.tolerancia_min as number | null) ?? null,
+    ubicacion_automatica: c.ubicacion_automatica === true,
     personas_sin_reserva: Array.isArray(c.personas_sin_reserva) ? (c.personas_sin_reserva as number[]) : [],
   }
 }
