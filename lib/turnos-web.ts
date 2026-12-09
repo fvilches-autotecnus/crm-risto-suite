@@ -4,9 +4,15 @@
  * Se guardan en reservas_web_config.turnos (negocio) y reservas_web_sedes.turnos (sede).
  */
 export type CorteTurno = { tipo: 'horas'; horas: number } | { tipo: 'hora'; hora: string }
-export interface TurnoWeb { nombre: string; horas: string[]; /** Días de la semana (0 = domingo … 6 = sábado); null = todos. */ dias: number[] | null; /** Claves de los tipos de reserva para los que rige el turno (ej. "show"); null = todos los tipos. */ tipos: string[] | null; corte: CorteTurno | null; mensaje: string | null }
+export interface TurnoWeb { nombre: string; horas: string[]; /** El cliente elige solo el turno y no ve horarios (migración 0125); el turno conserva sus horarios por detrás. */ sin_hora?: boolean; /** Días de la semana (0 = domingo … 6 = sábado); null = todos. */ dias: number[] | null; /** Claves de los tipos de reserva para los que rige el turno (ej. "show"); null = todos los tipos. */ tipos: string[] | null; corte: CorteTurno | null; mensaje: string | null }
 /** Lo que devuelve el sitio para cada turno del día. */
-export interface TurnoPublico { nombre: string; horas: string[]; cerrado: boolean; mensaje: string }
+export interface TurnoPublico { nombre: string; horas: string[]; cerrado: boolean; mensaje: string; /** El cliente elige solo el turno: no se le muestran los horarios. */ sin_hora?: boolean }
+
+/** Lo que se le muestra al cliente como "cuándo": el nombre del turno si es un turno sin hora y, si no, el horario. */
+export function cuandoTexto(hora: string, slots: { hora: string; turno?: string }[] | null | undefined, turnos: TurnoPublico[] | null | undefined): string {
+  const t = slots?.find((s) => s.hora === hora)?.turno
+  return t && turnos?.some((x) => x.nombre === t && x.sin_hora) ? t : hora
+}
 
 export const MENSAJE_CORTE_DEFECTO = 'Sujeto a disponibilidad, por orden de llegada'
 export const MAX_TURNOS = 8
@@ -51,7 +57,7 @@ export function leerTurnos(raw: unknown): { ok: true; turnos: TurnoWeb[] } | { o
     const mensaje = String(o.mensaje ?? '').trim()
     if (mensaje.length > 120) return { ok: false, error: `El mensaje de “${nombre}” puede tener hasta 120 letras` }
     const tipos = Array.isArray(o.tipos) ? [...new Set(o.tipos.map((x) => String(x).trim().toLowerCase()).filter((x) => /^[a-z0-9_-]{1,40}$/.test(x)))] : []
-    turnos.push({ nombre, horas, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, corte, mensaje: mensaje || null })
+    turnos.push({ nombre, horas, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, corte, mensaje: mensaje || null, ...(o.sin_hora === true ? { sin_hora: true } : {}) })
   }
   return { ok: true, turnos }
 }

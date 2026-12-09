@@ -6,15 +6,15 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { DIAS_SEMANA } from '@/lib/dias'
 import { MAX_TURNOS, MENSAJE_CORTE_DEFECTO, type TurnoWeb } from '@/lib/turnos-web'
 
-interface Borrador { nombre: string; horas: string; dias: number[]; tipos: string[]; corteTipo: '' | 'horas' | 'hora'; corteHoras: string; corteHora: string; mensaje: string }
+interface Borrador { sinHora: boolean; nombre: string; horas: string; dias: number[]; tipos: string[]; corteTipo: '' | 'horas' | 'hora'; corteHoras: string; corteHora: string; mensaje: string }
 
 const desdeTurno = (t: TurnoWeb): Borrador => ({
-  nombre: t.nombre, horas: t.horas.join(', '), dias: t.dias ?? [], tipos: t.tipos ?? [],
+  sinHora: t.sin_hora === true, nombre: t.nombre, horas: t.horas.join(', '), dias: t.dias ?? [], tipos: t.tipos ?? [],
   corteTipo: t.corte?.tipo ?? '', corteHoras: t.corte?.tipo === 'horas' ? String(t.corte.horas).replace('.', ',') : '1', corteHora: t.corte?.tipo === 'hora' ? t.corte.hora : '18:00', mensaje: t.mensaje ?? '',
 })
 // un turno recién agregado y todavía vacío no se manda (así el guardado automático no marca error mientras se lo completa)
 const aJson = (bs: Borrador[]) => JSON.stringify(bs.filter((b) => b.nombre.trim() !== '' || b.horas.trim() !== '').map((b) => ({
-  nombre: b.nombre, horas: b.horas, dias: b.dias, tipos: b.tipos,
+  nombre: b.nombre, horas: b.horas, dias: b.dias, tipos: b.tipos, ...(b.sinHora ? { sin_hora: true } : {}),
   corte: b.corteTipo === 'horas' ? { tipo: 'horas', horas: b.corteHoras.replace(',', '.') } : b.corteTipo === 'hora' ? { tipo: 'hora', hora: b.corteHora } : null,
   mensaje: b.mensaje,
 })))
@@ -33,7 +33,7 @@ export default function EditorTurnos({ name, inicial, ayudaHeredar, tiposDisponi
 
   const cambiar = (i: number, c: Partial<Borrador>) => setTurnos((ts) => ts.map((t, k) => (k === i ? { ...t, ...c } : t)))
   const mover = (i: number, d: number) => setTurnos((ts) => { const j = i + d; if (j < 0 || j >= ts.length) return ts; const n = [...ts]; [n[i], n[j]] = [n[j], n[i]]; return n })
-  const agregar = () => setTurnos((ts) => [...ts, { nombre: '', horas: '', dias: [], tipos: [], corteTipo: '', corteHoras: '1', corteHora: '18:00', mensaje: '' }])
+  const agregar = () => setTurnos((ts) => [...ts, { sinHora: false, nombre: '', horas: '', dias: [], tipos: [], corteTipo: '', corteHoras: '1', corteHora: '18:00', mensaje: '' }])
 
   return (
     <div className="mt-3 space-y-3 rounded-md border border-rs-border/60 bg-rs-raised/30 p-3" data-editor-turnos>
@@ -48,6 +48,10 @@ export default function EditorTurnos({ name, inicial, ayudaHeredar, tiposDisponi
             <div><label className="label" htmlFor={`${name}_n_${i}`}>Nombre del turno</label><input id={`${name}_n_${i}`} value={t.nombre} onChange={(e) => cambiar(i, { nombre: e.target.value })} maxLength={30} placeholder="Ej. Cena" className="input w-full" /></div>
             <div><label className="label" htmlFor={`${name}_h_${i}`}>Horarios (separados por coma)</label><input id={`${name}_h_${i}`} value={t.horas} onChange={(e) => cambiar(i, { horas: e.target.value })} placeholder="20:00, 20:30, 21:00" className="input w-full" /></div>
           </div>
+          <label className="flex items-start gap-2 text-sm" data-turno-sin-hora={i}>
+            <input type="checkbox" checked={t.sinHora} onChange={(e) => cambiar(i, { sinHora: e.target.checked })} className="mt-0.5 h-4 w-4 accent-[#c8e62b]" />
+            <span>El cliente elige solo el turno, sin ver el horario<span className="block text-xs text-rs-muted">El sitio muestra “{t.nombre.trim() || 'Cena'}” en lugar de los horarios. Los horarios de arriba siguen sirviendo por detrás: ordenan y controlan la capacidad (la reserva queda con el primero). Conviene cargar uno solo.</span></span>
+          </label>
           <fieldset>
             <legend className="label">Días en que rige</legend>
             <div className="flex flex-wrap gap-1.5">

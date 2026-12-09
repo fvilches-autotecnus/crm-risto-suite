@@ -16,7 +16,7 @@ import { avisoCapacidadMinima } from '@/lib/capacidad-minima'
 import { bloqueoPorCapacidad, conBloqueos } from '@/lib/mesas'
 import { HorariosAgrupados } from '@/components/horarios-agrupados'
 import { limpiarCampana, resumenPromoElegida, textoPrecioPromo, totalPromo } from '@/lib/promos'
-import type { TurnoPublico } from '@/lib/turnos-web'
+import { cuandoTexto, type TurnoPublico } from '@/lib/turnos-web'
 import { TarjetaShow } from '@/components/tarjeta-show'
 import type { ShowWeb } from '@/lib/shows'
 import type { Marca } from '@/lib/marca'
@@ -259,13 +259,17 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
     })
   }
   const campo = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  // turnos sin hora: el cliente ve el nombre del turno (Almuerzo, Cena) en lugar del horario
+  const cuando = (h: string) => cuandoTexto(h, slots, turnos)
   const fechaTxt = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
   // La reserva se registra recién cuando el cliente manda el mensaje por WhatsApp (como el pedido de Toque): acá solo hay una solicitud en espera.
   // El código del mensaje es lo que une el mensaje con la solicitud; el teléfono es el de quien escribe, por eso no lo pedimos en el formulario.
   const urlWA = (r: Extract<ResultadoReserva, { ok: true }>) => {
     const tipoTxt = tipos.find((t) => t.value === tipo)?.label ?? ''
-    const texto = renderPlantillaWA(cfg.texto_whatsapp?.trim() || PLANTILLA_WA_DEFECTO, {
-      negocio: tituloSitio || cfg.titulo || nombre, codigo: r.codigo, sede: r.sede ?? '', nombre_pila: form.nombre.trim(), apellido: form.apellido.trim(), cumple: form.cumple_dia && form.cumple_mes ? `${form.cumple_dia.padStart(2, '0')}-${form.cumple_mes.padStart(2, '0')}` : '', nombre: unirNombre(form.nombre, form.apellido), dia: fechaTxt(r.fecha), hora: r.hora, personas: String(r.personas),
+    const plantilla = cfg.texto_whatsapp?.trim() || PLANTILLA_WA_DEFECTO
+    const turnoSinHora = cuando(r.hora) !== r.hora ? cuando(r.hora) : ''
+    const texto = renderPlantillaWA(plantilla, {
+      negocio: tituloSitio || cfg.titulo || nombre, codigo: r.codigo, sede: r.sede ?? '', nombre_pila: form.nombre.trim(), apellido: form.apellido.trim(), cumple: form.cumple_dia && form.cumple_mes ? `${form.cumple_dia.padStart(2, '0')}-${form.cumple_mes.padStart(2, '0')}` : '', nombre: unirNombre(form.nombre, form.apellido), dia: fechaTxt(r.fecha), hora: turnoSinHora && plantilla.includes('{turno}') ? '' : turnoSinHora || r.hora, turno: turnoSinHora, personas: String(r.personas),
       ubicacion: r.ubicacion ?? (cualquiera ? etiquetaCualquiera : ''), tipo: tipoTxt, promo: promoElegida ? (resumenPromoElegida({ nombre: promoElegida.nombre, modo: promoElegida.modo, personas: r.personas, total: totalPromo({ precio: promoElegida.precio, modo_precio: promoElegida.modo }, r.personas) }) ?? '') : '', mesa: r.mesas ? r.mesas : puedeElegir ? 'que la elija el local' : '', comentarios: form.observaciones.trim(),
     })
     return `https://wa.me/${(r.whatsapp || sede?.whatsapp || whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`
@@ -284,7 +288,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
           {resultado.numero != null && <p className="text-3xl font-bold tracking-widest text-rs-lime" aria-label="Número de reserva">#{resultado.numero}</p>}
           <div className="card space-y-1 p-4 text-left text-sm">
             {resultado.sede && <p><span className="text-rs-muted">Sede:</span> <b>{resultado.sede}</b></p>}
-            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {resultado.hora}</p>
+            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuando(resultado.hora)}</p>
             <p><span className="text-rs-muted">Personas:</span> <b>{resultado.personas}</b>{resultado.ubicacion ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{ubicTexto(resultado.ubicacion)}</b></> : null}</p>
             {(resultado.mesas || puedeElegir) && <p><span className="text-rs-muted">Mesa:</span> <b>{resultado.mesas ? tr(`Mesa ${resultado.mesas} (la confirmamos con vos)`) : 'La elige un asesor'}</b></p>}
             {form.telefono.trim() && <p><span className="text-rs-muted">Teléfono:</span> <b>{form.telefono.trim()}</b></p>}
@@ -310,7 +314,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
           <p className="text-3xl font-bold tracking-widest text-rs-lime" aria-label="Tu código">{resultado.codigo}</p>
           <div className="card space-y-1 p-4 text-left text-sm">
             {resultado.sede && <p><span className="text-rs-muted">Sede:</span> <b>{resultado.sede}</b></p>}
-            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {resultado.hora}</p>
+            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuando(resultado.hora)}</p>
             <p><span className="text-rs-muted">Personas:</span> <b>{resultado.personas}</b>{resultado.ubicacion || cualquiera ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{resultado.ubicacion ?? etiquetaCualquiera}</b></> : null}</p>
             {(resultado.mesas || puedeElegir) && <p><span className="text-rs-muted">Mesa:</span> <b>{resultado.mesas ? tr(`Mesa ${resultado.mesas} (la confirmamos con vos)`) : 'La elige un asesor'}</b></p>}
           </div>
@@ -419,10 +423,10 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
             <span className="label">Horario</span>
             {cargandoSlots && !slots ? <p className="text-sm text-rs-muted">Buscando horarios…</p> : errorSlots ? <p role="alert" className="text-sm text-rs-danger">{errorSlots}</p> : (
               <>
-                <HorariosAgrupados slots={slots ?? []} turnos={turnos} cargando={cargandoSlots} renderSlot={(s) => (
+                <HorariosAgrupados slots={slots ?? []} turnos={turnos} cargando={cargandoSlots} renderSlot={(s, texto) => (
                   <button key={s.hora} type="button" disabled={!s.disponible} onClick={() => { setHora(s.hora); setModo(cualquiera || !puedeElegir ? 'asesor' : null); setSel([]) }} aria-pressed={hora === s.hora}
                     className={chip(hora === s.hora) + (s.disponible ? '' : ' cursor-not-allowed line-through opacity-50') + (s.aviso && s.disponible ? ' !h-auto min-h-9 py-1' : '')} title={s.disponible ? s.aviso : MOTIVO[s.motivo ?? 'fuera_de_rango']}>
-                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{s.hora}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : s.hora}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
+                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{texto ?? s.hora}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : (texto ?? s.hora)}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
                   </button>
                 )} />
                 {cfg.tolerancia_min && slots && slots.length > 0 && <p data-tolerancia className="mt-2 flex items-center gap-1.5 text-xs text-rs-muted"><Clock size={13} className="shrink-0" />Tolerancia: {cfg.tolerancia_min} minutos. Pasado ese tiempo desde el horario reservado, la mesa puede liberarse.</p>}
@@ -497,7 +501,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
               )}
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {hora} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
+              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuando(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
               <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
               <p className="text-center text-xs text-rs-muted">{sinWA ? 'Tu reserva queda registrada y sujeta a confirmación del local.' : tr('No te pedimos el teléfono: usamos el de tu WhatsApp. La reserva se registra cuando nos mandás el mensaje.')}</p>
             </form>

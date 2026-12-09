@@ -32,6 +32,7 @@ Nombre: {nombre}
 Sede: {sede}
 Día: {dia}
 Hora: {hora}
+Turno: {turno}
 Personas: {personas}
 Ubicación: {ubicacion}
 Tipo: {tipo}
@@ -42,7 +43,7 @@ Comentarios: {comentarios}`
 
 export const VARIABLES_WA = [
   ['negocio', 'nombre del local'], ['codigo', 'código de la solicitud (obligatorio)'], ['nombre', 'nombre y apellido del cliente'], ['nombre_pila', 'solo el nombre'], ['apellido', 'solo el apellido'], ['sede', 'sede elegida (vacío si el negocio no tiene sedes)'], ['dia', 'día elegido'], ['hora', 'horario'],
-  ['personas', 'cantidad de personas'], ['ubicacion', 'ubicación'], ['tipo', 'tipo de reserva'], ['promo', 'promo elegida con su precio (solo si el tipo tiene promos)'], ['mesa', 'mesa elegida o “que la elija el local”'], ['cumple', 'día y mes de cumpleaños (si lo dejó)'], ['comentarios', 'comentarios del cliente'],
+  ['turno', 'nombre del turno (solo en los turnos que no muestran horario; si el mensaje no lo usa, va en {hora})'], ['personas', 'cantidad de personas'], ['ubicacion', 'ubicación'], ['tipo', 'tipo de reserva'], ['promo', 'promo elegida con su precio (solo si el tipo tiene promos)'], ['mesa', 'mesa elegida o “que la elija el local”'], ['cumple', 'día y mes de cumpleaños (si lo dejó)'], ['comentarios', 'comentarios del cliente'],
 ] as const
 
 export function renderPlantillaWA(plantilla: string, vars: Record<string, string>): string {

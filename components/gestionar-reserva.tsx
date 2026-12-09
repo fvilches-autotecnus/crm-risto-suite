@@ -9,7 +9,7 @@ import { avisoCapacidadMinima } from '@/lib/capacidad-minima'
 import { fechaCorta } from '@/lib/fechas'
 import { bloqueoPorCapacidad, conBloqueos } from '@/lib/mesas'
 import { HorariosAgrupados } from '@/components/horarios-agrupados'
-import type { TurnoPublico } from '@/lib/turnos-web'
+import { cuandoTexto, type TurnoPublico } from '@/lib/turnos-web'
 import { traducir, type Variante } from '@/lib/idioma'
 
 export interface InfoReserva {
@@ -101,10 +101,11 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
     setSel([m.id])
   }
 
+  const cuando = (h: string) => cuandoTexto(h, slots, turnos)   // turnos sin hora: el nombre del turno en lugar del horario
   const mensaje = (a: Extract<ResultadoAccion, { ok: true }>) => {
     const sede = a.sede ? ` (${a.sede})` : ''
     if (a.tipo === 'cancelar') return [`CANCELACIÓN DE RESERVA - ${info.negocio}`, `Código: ${a.codigo}`, '', `Quiero cancelar mi reserva #${a.numero}${sede}: ${fechaCorta(r.fecha)} ${r.hora ?? ''}, ${r.personas ?? ''} personas.`].join('\n')
-    return [`MODIFICACIÓN DE RESERVA - ${info.negocio}`, `Código: ${a.codigo}`, '', `Quiero modificar mi reserva #${a.numero}${sede}.`, `Nuevo día: ${fechaTxt(fecha)}`, `Nueva hora: ${hora}`, `Personas: ${personas}`, ...(ubic && !igualUbic ? [`Ubicación: ${ubicTexto(ubic)}`] : []), ...(modoMesa === 'elegir' && mesasSel.length ? [`Mesa: ${mesasSel.map((m) => m.numero).join(' + ')}`] : [])].join('\n')
+    return [`MODIFICACIÓN DE RESERVA - ${info.negocio}`, `Código: ${a.codigo}`, '', `Quiero modificar mi reserva #${a.numero}${sede}.`, `Nuevo día: ${fechaTxt(fecha)}`, `${cuando(hora) === hora ? 'Nueva hora' : 'Nuevo turno'}: ${cuando(hora)}`, `Personas: ${personas}`, ...(ubic && !igualUbic ? [`Ubicación: ${ubicTexto(ubic)}`] : []), ...(modoMesa === 'elegir' && mesasSel.length ? [`Mesa: ${mesasSel.map((m) => m.numero).join(' + ')}`] : [])].join('\n')
   }
   const urlWA = (a: Extract<ResultadoAccion, { ok: true }>) => `https://wa.me/${(a.whatsapp || info.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(mensaje(a))}`
   const enviar = () => {
@@ -191,10 +192,10 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
             )}
             <div><span className="label">Horario</span>
               <>
-                <HorariosAgrupados slots={slots ?? []} turnos={turnos} forzarAbierto={(s) => fecha === r.fecha && s.hora === r.hora && igualUbic} renderSlot={(s) => (
+                <HorariosAgrupados slots={slots ?? []} turnos={turnos} forzarAbierto={(s) => fecha === r.fecha && s.hora === r.hora && igualUbic} renderSlot={(s, texto) => (
                   <button key={s.hora} type="button" disabled={!s.disponible} onClick={() => setHora(s.hora)} aria-pressed={hora === s.hora}
                     className={'inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium transition ' + (hora === s.hora ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : 'border-rs-control text-rs-muted hover:border-rs-lime/40 hover:text-rs-text') + (s.disponible ? '' : ' cursor-not-allowed line-through opacity-50') + (s.aviso && s.disponible ? ' !h-auto min-h-9 py-1' : '')} title={s.disponible ? s.aviso : undefined}>
-                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{s.hora}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : s.hora}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
+                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{texto ?? s.hora}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : (texto ?? s.hora)}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
                   </button>
                 )} />
                 {!slots && !error && <p className="text-sm text-rs-muted">Buscando horarios…</p>}
