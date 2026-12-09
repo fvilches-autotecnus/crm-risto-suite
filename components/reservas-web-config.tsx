@@ -92,6 +92,7 @@ export default function ReservasWebConfig({ config, slug, tiposDisponibles, hora
             {DIAS_SEMANA.map((d) => <div key={d.n}><label className="label" htmlFor={`rw_hd_${d.n}`}>{d.l}</label><input id={`rw_hd_${d.n}`} name={`horarios_dia_${d.n}`} defaultValue={(config.horarios_dias?.[String(d.n)] ?? []).map((h) => String(h).slice(0, 5)).join(', ')} placeholder="Los de arriba" className="input w-full" /></div>)}
           </div>
         </details>
+        <p className="mt-3 text-xs text-rs-muted">¿Querés ver qué se ofrece cada día o armar una programación distinta por un tiempo (por ejemplo, diciembre)? <a href="/programacion" className="font-semibold text-rs-lime underline">Abrir el calendario de programación</a></p>
         <EditorTurnos name="turnos" inicial={config.turnos ?? []} tiposDisponibles={tiposDisponibles} ayudaHeredar={sedes.length > 0 ? 'Los turnos propios de una sede se arman al elegirla en Configuración (si la sede no tiene turnos ni horarios propios, usa estos).' : undefined} />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
