@@ -2,15 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, CheckCheck, Mic, Phone, Send, Video } from 'lucide-react'
-import { avisosDeEstado, confirmarReservaDeSitio, pedidoDeChat, productosDeChat, type ItemChat, type ResultadoDemo } from '@/app/demo/actions'
+import { avisosDeEstado, confirmarPedidoDeSitio, confirmarReservaDeSitio } from '@/app/demo/actions'
 
 /** Un mensaje del guion. «cli» lo escribe el cliente (lo manda quien presenta con un toque); «bot» responde solo. */
 interface Paso {
   de: 'cli' | 'bot'
-  /** Puede llevar {datos} que se completan con lo que devolvió el efecto (por ejemplo el número de pedido). */
   texto: string
-  /** Al llegar este mensaje se crea de verdad el pedido en el CRM de la demo. */
-  efecto?: 'pedido'
   /** Después de este mensaje el chat espera a que el cliente termine en el sitio y «mande» el mensaje de WhatsApp. */
   espera?: 'sitio'
 }
@@ -25,29 +22,23 @@ const pasosReserva = (nombre: string): Paso[] => [
   { de: 'bot', texto: '¡Genial! 🙌 Para reservar, ingresá a este link, elegí el día, el horario y la cantidad de personas, y al final tocá *Enviar por WhatsApp* para confirmarla:\n\nhttps://crm.ristosuite.app/reservar/demo', espera: 'sitio' },
 ]
 
-const pasosPedido = (nombre: string, items: ItemChat[]): Paso[] => [
+/** Igual que la reserva: el bot manda el link de la carta, el cliente arma el pedido ahí (sin teléfono) y lo confirma con el mensaje de WhatsApp del final. */
+const pasosPedido = (nombre: string): Paso[] => [
   { de: 'cli', texto: 'Hola' },
   { de: 'bot', texto: menu(nombre) },
   { de: 'cli', texto: '3' },
-  { de: 'bot', texto: '¡Perfecto! 😋 Contame qué querés pedir. Si preferís, mirá la carta completa y armalo vos mismo 👉 https://crm.ristosuite.app/carta/demo' },
-  { de: 'cli', texto: `Quiero pedir ${items.map((i) => `${i.cantidad} x ${i.nombre}`).join(' y ')}` },
-  { de: 'bot', texto: '¡Excelente elección! ¿Lo retirás en el local o te lo enviamos?' },
-  { de: 'cli', texto: 'Lo retiro' },
-  { de: 'bot', texto: '¿Cómo pagás, efectivo o transferencia?' },
-  { de: 'cli', texto: 'Efectivo' },
-  { de: 'bot', texto: '✅ ¡Pedido #{numero} recibido!\n\n{detalle}\n\n💵 Total {total} · Retiro en el local · {medio}\n⏱️ Estará listo en 20-30 min.\n\n¡Gracias por elegirnos!', efecto: 'pedido' },
+  { de: 'bot', texto: '¡Perfecto! 😋 Armá tu pedido en nuestra carta, elegí si lo retirás o te lo enviamos, y al final tocá *Confirmar por WhatsApp*:\n\nhttps://crm.ristosuite.app/carta/demo', espera: 'sitio' },
 ]
 
 const ESCENARIOS = [
   { id: 'reserva', titulo: 'Reservar una mesa', texto: 'El bot manda el link de reservas, el cliente reserva en el sitio y confirma por WhatsApp.' },
-  { id: 'pedido', titulo: 'Hacer un pedido', texto: 'El cliente pide por WhatsApp y el pedido llega a la cocina.' },
+  { id: 'pedido', titulo: 'Hacer un pedido', texto: 'El bot manda la carta, el cliente arma el pedido ahí y lo confirma por WhatsApp.' },
 ] as const
 type Escenario = (typeof ESCENARIOS)[number]['id']
 
 interface Mensaje { de: 'cli' | 'bot' | 'aviso'; texto: string; hora: string }
 
 const hora = () => new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
-const rellenar = (t: string, d: Record<string, string>) => t.replace(/\{(\w+)\}/g, (_, k) => d[k] ?? '')
 
 /** WhatsApp muestra *negrita* sin los asteriscos, y los links del propio sitio se pueden tocar (abren esa pantalla dentro del celular). */
 function Texto({ t, alAbrir }: { t: string; alAbrir: (ruta: string) => void }) {
@@ -75,7 +66,7 @@ function Texto({ t, alAbrir }: { t: string; alAbrir: (ruta: string) => void }) {
 /**
  * Chat de WhatsApp de la demo. Quien presenta toca «enviar» por el cliente y el bot contesta solo.
  *  · Reservar: el bot manda el link del sitio; el cliente reserva ahí y el «Último paso» se emula acá (el mensaje con el código llega al chat y el bot lo confirma como el bot real).
- *  · Pedir: conversación guionada que al final crea el pedido de verdad.
+ *  · Pedir: igual, con el link de la carta; el mensaje final confirma el pedido como el bot real.
  * Después, cuando se cambia el estado de la reserva o del pedido en el CRM, llega el aviso al cliente. No manda ningún WhatsApp real.
  */
 export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, desdeSitio }: {
@@ -84,20 +75,17 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
   alAbrirEnlace: (ruta: string) => void
   /** Llegó un mensaje nuevo del local (por ejemplo, un aviso de cambio de estado): para marcar la pestaña si el chat no está a la vista. */
   alAviso: () => void
-  desdeSitio: { id: number; texto: string } | null
+  desdeSitio: { id: number; texto: string; que: 'reserva' | 'pedido' } | null
 }) {
   const [pasos, setPasos] = useState<Paso[] | null>(null)
   const [mensajes, setMensajes] = useState<Mensaje[]>([])
   const [paso, setPaso] = useState(0)   // índice del próximo mensaje del guion
   const [escribiendo, setEscribiendo] = useState(false)
-  const [cargando, setCargando] = useState(false)
-  const [datos, setDatos] = useState<Record<string, string>>({})
   const [esperandoSitio, setEsperandoSitio] = useState(false)   // el bot mandó el link y falta que el cliente reserve y «mande» el WhatsApp
   const [cerrado, setCerrado] = useState(false)   // la reserva ya se confirmó por el mensaje del sitio
   const [siguiendo, setSiguiendo] = useState(false)   // hay una reserva o un pedido para avisar cuando cambie de estado
   const fin = useRef<HTMLDivElement>(null)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
-  const items = useRef<ItemChat[]>([])
   const seguir = useRef<{ reserva: number | null; pedido: number | null }>({ reserva: null, pedido: null })
   const vistos = useRef<{ reserva: string | null; pedido: string | null }>({ reserva: null, pedido: null })
   const alCrearRef = useRef(alCrear)
@@ -130,41 +118,20 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
     return () => { vivo = false; clearInterval(id) }
   }, [siguiendo])
 
-  /** Crea de verdad el pedido en el CRM de la demo y devuelve los datos para el texto. */
-  const ejecutar = (): Promise<ResultadoDemo> => pedidoDeChat({ items: items.current, medio: 'efectivo' })
-
   /** Responde el bot con todos los mensajes seguidos del guion hasta el próximo del cliente. */
   async function responder(lista: readonly Paso[], desde: number) {
     let i = desde
-    let d = datos
     while (i < lista.length && lista[i].de === 'bot') {
       setEscribiendo(true)
       await esperar(900 + Math.min(lista[i].texto.length * 8, 1100))
       const p = lista[i]
-      if (p.efecto) {
-        const r = await ejecutar()
-        if (!r.ok) {
-          setEscribiendo(false)
-          agregar({ de: 'aviso', texto: r.error, hora: hora() })
-          setPaso(lista.length)
-          return
-        }
-        d = { ...d, ...r.datos }
-        setDatos(d)
-        seguir.current = { ...seguir.current, pedido: Number(r.datos.numero) }; vistos.current.pedido = 'nuevo'; setSiguiendo(true)
-        alCrearRef.current('pedido')
-      }
       setEscribiendo(false)
-      agregar({ de: 'bot', texto: rellenar(p.texto, d), hora: hora() })
+      agregar({ de: 'bot', texto: p.texto, hora: hora() })
       i += 1
       if (p.espera) { setEsperandoSitio(true); setPaso(lista.length); return }
       if (i < lista.length && lista[i].de === 'bot') await esperar(500)
     }
     setPaso(i)
-    if (i >= lista.length && lista[lista.length - 1].efecto) {
-      await esperar(700)
-      agregar({ de: 'aviso', texto: '👆 Mirá el CRM: ya aparece ahí. Cambiale el estado y le llega el aviso al cliente.', hora: hora() })
-    }
   }
 
   /** El cliente terminó en el sitio y «mandó» el mensaje de WhatsApp: se muestra como suyo y el bot responde igual que el bot real (registra la reserva y le manda el link para gestionarla). */
@@ -173,20 +140,21 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
     if (!desdeSitio || desdeSitio.id === ultimoSitio.current) return
     ultimoSitio.current = desdeSitio.id
     const texto = desdeSitio.texto
-    setPasos((p) => p ?? pasosReserva(nombre))
+    const que = desdeSitio.que
+    setPasos((p) => p ?? (que === 'pedido' ? pasosPedido(nombre) : pasosReserva(nombre)))
     setEsperandoSitio(false); setCerrado(false)
     agregar({ de: 'cli', texto, hora: hora() })
     void (async () => {
       setEscribiendo(true)
       await esperar(1600)
-      const r = await confirmarReservaDeSitio(texto)
+      const r = que === 'pedido' ? await confirmarPedidoDeSitio(texto) : await confirmarReservaDeSitio(texto)
       setEscribiendo(false)
-      agregar({ de: 'bot', texto: r.mensaje || 'No pudimos confirmar la reserva. Probá de nuevo.', hora: hora() })
+      agregar({ de: 'bot', texto: r.mensaje || (que === 'pedido' ? 'No pudimos confirmar el pedido. Probá de nuevo.' : 'No pudimos confirmar la reserva. Probá de nuevo.'), hora: hora() })
       if (r.ok) {
-        if (r.numero) { seguir.current = { ...seguir.current, reserva: r.numero }; vistos.current.reserva = 'nueva'; setSiguiendo(true) }
-        alCrearRef.current('reserva')
+        if (r.numero) { seguir.current = { ...seguir.current, [que]: r.numero }; vistos.current[que] = que === 'pedido' ? 'nuevo' : 'nueva'; setSiguiendo(true) }
+        alCrearRef.current(que)
         await esperar(700)
-        agregar({ de: 'aviso', texto: '👆 Mirá el CRM: la reserva ya aparece ahí. Confirmala y le llega el aviso al cliente.', hora: hora() })
+        agregar({ de: 'aviso', texto: que === 'pedido' ? '👆 Mirá el CRM: el pedido ya aparece ahí. Cambiale el estado y le llega el aviso al cliente.' : '👆 Mirá el CRM: la reserva ya aparece ahí. Confirmala y le llega el aviso al cliente.', hora: hora() })
       }
       setCerrado(true)
     })()
@@ -195,16 +163,12 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
 
   function limpiar() {
     timers.current.forEach(clearTimeout); timers.current = []
-    setMensajes([]); setDatos({}); setPaso(0); setEscribiendo(false); setEsperandoSitio(false); setCerrado(false); setSiguiendo(false)
+    setMensajes([]); setPaso(0); setEscribiendo(false); setEsperandoSitio(false); setCerrado(false); setSiguiendo(false)
     seguir.current = { reserva: null, pedido: null }; vistos.current = { reserva: null, pedido: null }
   }
-  async function empezar(id: Escenario) {
+  function empezar(id: Escenario) {
     limpiar()
-    if (id === 'reserva') { setPasos(pasosReserva(nombre)); return }
-    setCargando(true)
-    items.current = await productosDeChat()   // los productos del pedido salen de la carta del negocio (2 de categorías distintas)
-    setCargando(false)
-    setPasos(pasosPedido(nombre, items.current))
+    setPasos(id === 'reserva' ? pasosReserva(nombre) : pasosPedido(nombre))
   }
   function reiniciar() { limpiar(); setPasos(null) }
 
@@ -216,8 +180,7 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
   }
 
   const siguiente = pasos && paso < pasos.length && pasos[paso].de === 'cli' ? pasos[paso].texto : null
-  const esReserva = !!pasos && pasos.some((p) => p.espera)
-  const terminado = !!pasos && !escribiendo && !esperandoSitio && (cerrado || (paso >= pasos.length && !esReserva))
+  const terminado = !!pasos && !escribiendo && !esperandoSitio && cerrado
 
   return (
     <div className="flex h-full flex-col bg-[#efeae2] text-[#111b21]">
@@ -239,7 +202,7 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
             <p className="rounded-lg bg-[#fff3c4] px-3 py-2 text-center text-[11px] leading-snug text-[#54450d]">Demostración: conversación de ejemplo. No se envía ningún WhatsApp real.</p>
             <p className="pt-1 text-center text-sm font-semibold">¿Qué querés mostrar?</p>
             {ESCENARIOS.map((e) => (
-              <button key={e.id} onClick={() => void empezar(e.id)} disabled={cargando} className="block w-full rounded-xl bg-white px-3.5 py-3 text-left shadow-sm transition hover:shadow active:scale-[.98] disabled:opacity-60">
+              <button key={e.id} onClick={() => empezar(e.id)} className="block w-full rounded-xl bg-white px-3.5 py-3 text-left shadow-sm transition hover:shadow active:scale-[.98]">
                 <span className="block text-sm font-semibold text-[#008069]">{e.titulo}</span>
                 <span className="mt-0.5 block text-xs leading-snug text-[#54656f]">{e.texto}</span>
               </button>
@@ -276,14 +239,14 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
         ) : (
           <div className="flex items-end gap-2">
             <div className="min-h-[2.5rem] flex-1 rounded-3xl bg-white px-3.5 py-2.5 text-[14px] leading-snug">
-              {siguiente && !escribiendo ? siguiente : <span className="text-[#8696a0]">{esperandoSitio ? 'Esperando que el cliente reserve en el link…' : pasos ? '' : 'Mensaje'}</span>}
+              {siguiente && !escribiendo ? siguiente : <span className="text-[#8696a0]">{esperandoSitio ? 'Esperando que el cliente termine en el link…' : pasos ? '' : 'Mensaje'}</span>}
             </div>
             <button onClick={enviar} disabled={!siguiente || escribiendo} aria-label="Enviar mensaje del cliente" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#00a884] text-white transition active:scale-95 disabled:opacity-50">
               {siguiente ? <Send size={18} aria-hidden /> : <Mic size={18} aria-hidden />}
             </button>
           </div>
         )}
-        {esperandoSitio && <p className="mt-1 text-center text-[10px] text-[#667781]">Tocá el link del mensaje para abrir el sitio de reservas</p>}
+        {esperandoSitio && <p className="mt-1 text-center text-[10px] text-[#667781]">Tocá el link del mensaje para abrirlo en el celular</p>}
         {siguiente && !escribiendo && <p className="mt-1 text-center text-[10px] text-[#667781]"><Check size={10} className="mr-0.5 inline" aria-hidden />Tocá enviar para mandar el mensaje del cliente</p>}
       </div>
     </div>

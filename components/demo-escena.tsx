@@ -57,16 +57,16 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
   const [sinLeer, setSinLeer] = useState(false)   // llegó un aviso al chat mientras se miraba otra pantalla
   const [versionCarta, setVersionCarta] = useState(0)
   const [versionSitio, setVersionSitio] = useState(0)   // cada vez que se abre un link del chat, el sitio se carga de nuevo
-  const [desdeSitio, setDesdeSitio] = useState<{ id: number; texto: string } | null>(null)   // el mensaje de WhatsApp con el que el cliente termina la reserva en el sitio
+  const [desdeSitio, setDesdeSitio] = useState<{ id: number; texto: string; que: 'reserva' | 'pedido' } | null>(null)   // el mensaje de WhatsApp con el que el cliente termina la reserva en el sitio
 
   useEffect(() => { if (window.innerWidth < 900) setDos(false) }, [])
   // El «Último paso» del sitio (dentro del celular) no abre WhatsApp: le pasa el mensaje a este chat, que lo muestra y responde.
   useEffect(() => {
     const alRecibir = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return
-      const d = e.data as { tipo?: string; texto?: unknown } | null
+      const d = e.data as { tipo?: string; texto?: unknown; que?: unknown } | null
       if (d?.tipo !== 'rs-demo-whatsapp' || typeof d.texto !== 'string' || !d.texto) return
-      setDesdeSitio({ id: Date.now(), texto: d.texto.slice(0, 2000) })
+      setDesdeSitio({ id: Date.now(), texto: d.texto.slice(0, 2000), que: d.que === 'pedido' ? 'pedido' : 'reserva' })
       setVisitadas((v) => new Set(v).add('whatsapp'))
       setIzq('whatsapp'); setUno('whatsapp')
     }
@@ -84,7 +84,7 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
       setRutaSitio(ruta); setVersionSitio((v) => v + 1)
       setVisitadas((v) => new Set(v).add('reservas'))
       setIzq('reservas'); setUno('reservas')
-    } else if (/^\/carta\/[a-z0-9-]+(\?[A-Za-z0-9=&._%-]*)?$/i.test(ruta)) {
+    } else if (/^\/carta\/[a-z0-9-]+(\/pedido)?(\?[A-Za-z0-9=&._%-]*)?$/i.test(ruta)) {
       setRutaCarta(ruta); setVersionCarta((v) => v + 1)
       setVisitadas((v) => new Set(v).add('pedidos'))
       setIzq('pedidos'); setUno('pedidos')

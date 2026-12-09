@@ -29,6 +29,9 @@ export async function reiniciarDemo(origenId?: string | null): Promise<Resultado
   if (origenId && !ctx.negocios.some((n) => n.id === origenId && n.slug !== SLUG_DEMO)) return { ok: false, error: 'Ese negocio no está disponible.' }
   const { data, error } = await ctx.supabase.rpc('demo_reiniciar', origenId ? { p_origen: origenId } : undefined)
   if (error) return { ok: false, error: error.code === '42883' || error.code === 'PGRST202' ? 'La base todavía no tiene la función de la demo (falta aplicar la migración 0135).' : 'No se pudo preparar la demo. Probá de nuevo.' }
+  // como en un local real: el pedido de la carta no pide teléfono y se confirma con el mensaje de WhatsApp (el chat de la demo lo emula)
+  const neg = (data as { negocio_id?: string } | null)?.negocio_id
+  if (neg) await createAdminClient().from('pedidos_config').update({ confirmar_whatsapp: true }).eq('negocio_id', neg)
   revalidatePath('/', 'layout')
   const r = data as { reservas?: number; pedidos?: number; nombre?: string } | null
   return { ok: true, datos: { reservas: String(r?.reservas ?? 0), pedidos: String(r?.pedidos ?? 0), nombre: r?.nombre ?? 'Demo Resto' } }
@@ -48,49 +51,20 @@ export async function confirmarReservaDeSitio(mensaje: string): Promise<{ ok: bo
   return { ok: r.registrada === true, mensaje: r.mensaje ?? '', link: r.link_gestion ?? null, numero: r.numero ?? null }
 }
 
-export interface ItemChat { nombre: string; cantidad: number }
-
-/** Los 2 productos del pedido del chat: salen de la carta del negocio (uno de una categoría del medio y otro de la última, por ejemplo un plato y una bebida), así sirve con cualquier carta. */
-export async function productosDeChat(): Promise<ItemChat[]> {
+/**
+ * El mensaje de WhatsApp con el que el cliente confirma el pedido que armó en la carta. Hace lo mismo que el bot real (bot_pedido_web_confirmar):
+ * con el código del mensaje registra el pedido con el teléfono de quien escribe. El texto de respuesta es uno genérico (cada local redacta el suyo).
+ */
+export async function confirmarPedidoDeSitio(mensaje: string): Promise<{ ok: boolean; mensaje: string; numero: number | null }> {
   const x = await negocioDemo()
-  if (!x) return []
-  const admin = createAdminClient()
-  const [{ data: cats }, { data: prods }] = await Promise.all([
-    admin.from('carta_categorias').select('id').eq('negocio_id', x.demo.id).eq('visible', true).order('orden'),
-    admin.from('carta_productos').select('nombre, categoria_id').eq('negocio_id', x.demo.id).eq('visible', true).eq('disponible', true).eq('solo_local', false).not('precio', 'is', null).order('orden'),
-  ])
-  const lista = (prods ?? []) as { nombre: string; categoria_id: string }[]
-  const primeroDe = (cid: string | undefined) => lista.find((p) => p.categoria_id === cid)
-  const ids = ((cats ?? []) as { id: string }[]).map((c) => c.id)
-  const a = primeroDe(ids[Math.min(1, ids.length - 1)]) ?? lista[0]
-  const b = primeroDe(ids[ids.length - 1]) ?? lista[1]
-  return [a, b && b.nombre !== a?.nombre ? b : lista.find((p) => p.nombre !== a?.nombre)].flatMap((p) => (p ? [{ nombre: p.nombre, cantidad: 2 }] : []))
-}
-
-/** El pedido del chat de WhatsApp: llega a Pedidos como «nuevo», con los productos y precios reales de la carta del demo. */
-export async function pedidoDeChat(d: { items: ItemChat[]; medio: 'efectivo' | 'transferencia' }): Promise<ResultadoDemo> {
-  const x = await negocioDemo()
-  if (!x) return { ok: false, error: 'No hay negocio de demostración.' }
-  const admin = createAdminClient()
-  const nombres = d.items.map((i) => i.nombre)
-  const { data: prods } = await admin.from('carta_productos').select('id, nombre, precio').eq('negocio_id', x.demo.id).in('nombre', nombres)
-  const lineas = d.items.flatMap((i) => {
-    const p = (prods ?? []).find((q) => q.nombre === i.nombre)
-    const cantidad = Number.isInteger(i.cantidad) && i.cantidad >= 1 && i.cantidad <= 10 ? i.cantidad : 1
-    return p && p.precio != null ? [{ id: p.id as string, nombre: p.nombre as string, precio: Number(p.precio), cantidad }] : []
-  })
-  if (lineas.length === 0) return { ok: false, error: 'No se encontraron los productos del pedido en la carta del demo (¿se editó la carta?). Reiniciá la demo.' }
-  const subtotal = lineas.reduce((s, l) => s + l.precio * l.cantidad, 0)
-  const efectivo = d.medio !== 'transferencia'
-  const { data: ped, error } = await admin.from('pedidos').insert({
-    negocio_id: x.demo.id, nombre: 'Carla', telefono: '5491155559001', tipo: 'retiro', entrega: 'retiro', entrega_nombre: 'RETIRO EN LOCAL',
-    medio_pago: efectivo ? 'efectivo' : 'transferencia', medio_pago_nombre: efectivo ? 'EFECTIVO' : 'TRANSFERENCIA', estado: 'nuevo', subtotal, envio: 0, total: subtotal, origen: 'bot',
-  }).select('id, numero').single()
-  if (error || !ped) return { ok: false, error: 'No se pudo registrar el pedido de la demo.' }
-  const { error: eItems } = await admin.from('pedido_items').insert(lineas.map((l) => ({ pedido_id: ped.id, negocio_id: x.demo.id, producto_id: l.id, nombre: l.nombre, precio_unit: l.precio, cantidad: l.cantidad, subtotal: l.precio * l.cantidad })))
-  if (eItems) { await admin.from('pedidos').delete().eq('id', ped.id); return { ok: false, error: 'No se pudo registrar el pedido de la demo.' } }
+  if (!x) return { ok: false, mensaje: 'No hay negocio de demostración.', numero: null }
+  const { data, error } = await createAdminClient().rpc('bot_pedido_web_confirmar', { p: { negocio: SLUG_DEMO, telefono: '5491155559001', mensaje: String(mensaje).slice(0, 2000) } })
+  const r = data as { ok?: boolean; numero?: number; total?: number; entrega_nombre?: string; medio_pago_nombre?: string; medio_pago?: string; tiempo_estimado?: string | null; items?: { nombre: string; variante: string | null; cantidad: number }[] } | null
+  if (error || !r || r.ok !== true || !r.numero) return { ok: false, mensaje: 'No se pudo confirmar el pedido de la demo.', numero: null }
   revalidatePath('/pedidos')
-  return { ok: true, datos: { numero: String(ped.numero), total: dinero(subtotal), detalle: lineas.map((l) => `• ${l.cantidad} × ${l.nombre}`).join('\n'), medio: efectivo ? 'Efectivo' : 'Transferencia' } }
+  const detalle = (r.items ?? []).map((i) => `• ${i.cantidad} × ${i.nombre}${i.variante ? ` (${i.variante})` : ''}`).join('\n')
+  const texto = [`✅ ¡Pedido #${r.numero} recibido!`, '', detalle, '', `💵 Total ${dinero(Number(r.total ?? 0))} · ${r.entrega_nombre ?? ''} · ${r.medio_pago_nombre ?? r.medio_pago ?? ''}`, ...(r.tiempo_estimado ? [`⏱️ Estará listo en ${r.tiempo_estimado}.`] : []), '', 'Seguí tu pedido acá:', `https://crm.ristosuite.app/carta/${SLUG_DEMO}/pedido?numero=${r.numero}`, '', '¡Gracias por elegirnos!'].join('\n')
+  return { ok: true, mensaje: texto, numero: r.numero }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------

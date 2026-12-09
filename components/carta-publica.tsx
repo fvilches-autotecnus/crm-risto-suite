@@ -6,6 +6,7 @@ import { ArrowUp, Check, MessageCircle, Minus, PackageCheck, Plus, Search, Shopp
 import type { Marca } from '@/lib/marca'
 import { crearPedidoPublico, crearSolicitudPedidoPublico, simularPedidoPublico, type ResultadoPedidoPublico, type ResultadoSolicitudPedido, type VistaPreviaPedido } from '@/app/carta/[slug]/actions'
 import { limpiarCampana } from '@/lib/promos'
+import { SLUG_DEMO } from '@/lib/demo'
 import EtiquetaCarta from '@/components/etiqueta-carta'
 import FotoProducto from '@/components/foto-producto'
 import { formatearPrecio, textoPrecio, type ConfigCarta, type ProductoCarta } from '@/lib/carta'
@@ -263,6 +264,14 @@ function Pedido({ soloLocal, slug, nombre, pedidos, cfg, pub, abiertas, moneda, 
   useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = '' } }, [])
   useEffect(() => { arriba.current?.scrollTo({ top: 0 }) }, [exito])
 
+  /** Sitio del negocio de demostración dentro del celular de /demo: el mensaje de WhatsApp no se abre, se le pasa al chat de la pantalla. */
+  const demoEnMarco = slug === SLUG_DEMO && typeof window !== 'undefined' && window.parent !== window
+  const emularWhatsapp = (texto: string): boolean => {
+    if (!demoEnMarco) return false
+    window.parent.postMessage({ tipo: 'rs-demo-whatsapp', que: 'pedido', texto }, window.location.origin)
+    return true
+  }
+
   const enviar = (e: React.FormEvent) => {
     e.preventDefault(); setError(null)
     if (pedidos.pedir_cumple && !!form.cumple_dia !== !!form.cumple_mes) { setError('Completá el día y el mes del cumpleaños, o dejá los dos vacíos.'); arriba.current?.scrollTo({ top: 0, behavior: 'smooth' }); return }
@@ -272,7 +281,8 @@ function Pedido({ soloLocal, slug, nombre, pedidos, cfg, pub, abiertas, moneda, 
         if (r.ok) {
           const texto = armarTextoWA({ negocio: nombre, nombre: unirNombre(form.nombre, form.apellido), solicitud: r, form, lineas })
           setTextoWA(texto); setPendiente(r); arriba.current?.scrollTo({ top: 0 })
-          window.location.href = `https://wa.me/${r.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`   // como en reservas: abre WhatsApp solo; el modal queda por si vuelve o no se abre
+          if (demoEnMarco) setTimeout(() => emularWhatsapp(texto), 2200)   // en la demo no se abre WhatsApp: el mensaje va al chat de la pantalla (se alcanza a ver «Falta un paso»)
+          else window.location.href = `https://wa.me/${r.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`   // como en reservas: abre WhatsApp solo; el modal queda por si vuelve o no se abre
         } else { setError(r.error); arriba.current?.scrollTo({ top: 0, behavior: 'smooth' }) }
       })
       return
@@ -305,7 +315,7 @@ function Pedido({ soloLocal, slug, nombre, pedidos, cfg, pub, abiertas, moneda, 
                 {pendiente.descuento > 0 && <p className="text-rs-ok">Descuento{pendiente.descuento_nombre ? ` “${pendiente.descuento_nombre}”` : ''}: -{dinero(pendiente.descuento, moneda)}</p>}
                 <p className="text-base font-bold">Total {dinero(pendiente.total, moneda)}</p>
               </div>
-              <a href={`https://wa.me/${pendiente.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(textoWA)}`} className="btn btn-primary h-12 w-full text-base"><MessageCircle size={18} />Enviar por WhatsApp</a>
+              <a href={`https://wa.me/${pendiente.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(textoWA)}`} onClick={(e) => { if (emularWhatsapp(textoWA)) e.preventDefault() }} className="btn btn-primary h-12 w-full text-base"><MessageCircle size={18} />Enviar por WhatsApp</a>
               <p className="text-xs text-rs-muted">Si WhatsApp no se abrió, tocá el botón. La solicitud espera {pendiente.validez_horas} horas. Cuando recibamos tu mensaje te confirmamos el pedido por WhatsApp.</p>
               <button type="button" onClick={() => setPendiente(null)} className="btn w-full">Volver a mi pedido</button>
               <button type="button" onClick={onVaciar} className="btn w-full">Ya lo envié</button>
