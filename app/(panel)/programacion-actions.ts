@@ -17,6 +17,7 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 export interface TurnoDia { nombre: string; horas: string[]; sin_hora: boolean; especial: boolean; bloqueado: boolean; tipos: string[]; reservas: number; personas: number }
 export interface DiaProg { fecha: string; abierto: boolean; turnos: TurnoDia[] }
 export interface BloqueoProg { id: string; fecha: string; fecha_hasta: string | null; sin_fin: boolean; hora_desde: string | null; hora_hasta: string | null; motivo: string | null; sucursal_id: string | null }
+export interface ShowProg { id: string; titulo: string; fecha: string; hora: string | null; turnos: string[]; visible: boolean }
 export interface DatosCalendario {
   dias: DiaProg[]
   /** Turnos que arman el sitio para esa sede (los de la sede si tiene propios; si no, los del negocio). */
@@ -24,6 +25,9 @@ export interface DatosCalendario {
   /** De dónde salen los turnos: 'sede' (propios de esa sede) o 'negocio' (compartidos por todas las sedes). */
   origen: 'sede' | 'negocio'
   bloqueos: BloqueoProg[]
+  /** Shows del rango (solo si el negocio tiene el módulo Shows). */
+  shows: ShowProg[]
+  conShows: boolean
 }
 
 async function permiso(escribir: boolean): Promise<{ ctx: Contexto; error: string | null }> {
@@ -67,15 +71,18 @@ export async function cargarCalendario(desde: string, hasta: string, sede: strin
   if (!rangoValido(desde, hasta)) return fail(`Elegí un rango de hasta ${MAX_DIAS} días`)
   if (!sedeValida(ctx, sede)) return fail('La sede no es válida')
   const admin = createAdminClient()
-  const [{ data, error: e }, fuente, { data: bq }] = await Promise.all([
+  const conShows = !!ctx.modulosActivos.shows
+  const [{ data, error: e }, fuente, { data: bq }, { data: sh }] = await Promise.all([
     admin.rpc('programacion_calendario', { p_neg: ctx.negocio.id, p_sede: sede, p_desde: desde, p_hasta: hasta }),
     turnosFuente(ctx, sede),
     ctx.supabase.from('fechas_bloqueadas_reservas').select('id, fecha, fecha_hasta, sin_fin, hora_desde, hora_hasta, motivo, sucursal_id').eq('negocio_id', ctx.negocio.id)
       .lte('fecha', hasta).or(`sin_fin.eq.true,fecha_hasta.gte.${desde},and(fecha_hasta.is.null,fecha.gte.${desde})`).order('fecha'),
+    conShows ? ctx.supabase.from('shows').select('id, titulo, fecha, hora, turnos, visible').eq('negocio_id', ctx.negocio.id).gte('fecha', desde).lte('fecha', hasta).order('fecha').order('hora') : Promise.resolve({ data: [] as Record<string, unknown>[] }),
   ])
   if (e) return fail('No se pudo armar el calendario')
   const bloqueos = ((bq ?? []) as BloqueoProg[]).filter((b) => !b.sucursal_id || !sede || b.sucursal_id === sede).map((b) => ({ ...b, hora_desde: b.hora_desde?.slice(0, 5) ?? null, hora_hasta: b.hora_hasta?.slice(0, 5) ?? null }))
-  return { ok: true, dias: (data ?? []) as DiaProg[], turnos: fuente.turnos, origen: fuente.origen, bloqueos }
+  const shows: ShowProg[] = (sh ?? []).map((s) => ({ id: s.id as string, titulo: s.titulo as string, fecha: s.fecha as string, hora: (s.hora as string | null)?.slice(0, 5) ?? null, turnos: (s.turnos as string[] | null) ?? [], visible: s.visible as boolean }))
+  return { ok: true, dias: (data ?? []) as DiaProg[], turnos: fuente.turnos, origen: fuente.origen, bloqueos, shows, conShows }
 }
 
 export interface CambioTurno {
@@ -112,7 +119,7 @@ export async function programarRango(input: { desde: string; hasta: string; sede
     const afuera = cruzadas.find((t) => !t.desde || !t.hasta || t.desde < desde || t.hasta > hasta)
     if (afuera) return fail(`Ya hay una programación especial de “${base.nombre}” que se cruza con esas fechas (${afuera.desde ?? '…'} a ${afuera.hasta ?? '…'}). Quitala primero o elegí otro rango.`)
     actuales = actuales.filter((t) => !cruzadas.includes(t))
-    actuales.push({ ...base, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, desde, hasta })
+    actuales.splice(actuales.indexOf(base) + 1, 0, { ...base, dias: dias.length > 0 && dias.length < 7 ? dias : null, tipos: tipos.length > 0 ? tipos : null, desde, hasta })   // justo después del convencional: el sitio muestra los turnos en el orden en que están
   }
   const e = await guardarTurnos(ctx, sede, origen, actuales)
   return e ? fail(e) : { ok: true }

@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Lock, Sparkles, Trash2 } from 'lucide-react'
-import { cargarCalendario, cerrarRango, programarRango, quitarProgramacion, reabrirBloqueo, type CambioTurno, type DatosCalendario, type DiaProg, type TurnoDia } from '@/app/(panel)/programacion-actions'
+import { CalendarDays, ChevronLeft, ChevronRight, Clapperboard, Lock, Sparkles, Trash2 } from 'lucide-react'
+import { cargarCalendario, cerrarRango, programarRango, quitarProgramacion, reabrirBloqueo, type CambioTurno, type DatosCalendario, type DiaProg, type ShowProg, type TurnoDia } from '@/app/(panel)/programacion-actions'
 import { useConfirm, useToast } from '@/components/feedback'
 import { FechaInput } from '@/components/inputs'
 import Modal from '@/components/modal'
@@ -46,7 +46,14 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
     start(async () => { const r = await fn(); if (!r.ok) { toast({ tipo: 'error', texto: r.error ?? 'Ocurrió un error' }); return } toast({ texto: ok }); const c = await cargarCalendario(desde, hasta, sede); if (c.ok) { setDatos(c); setError(null) } })
 
   // columnas: los turnos que aparecen en el rango, en el orden en que aparecen
-  const columnas = useMemo(() => { const n: string[] = []; for (const d of datos?.dias ?? []) for (const t of d.turnos) if (!n.includes(t.nombre)) n.push(t.nombre); return n }, [datos])
+  // ordenadas por horario (el almuerzo antes que la cena), no por el día en que aparece cada una
+  const columnas = useMemo(() => {
+    const primera = new Map<string, string>()
+    for (const d of datos?.dias ?? []) for (const t of d.turnos) { const h = [...t.horas].sort()[0] ?? '99:99'; if (!primera.has(t.nombre) || h < primera.get(t.nombre)!) primera.set(t.nombre, h) }
+    return [...primera.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])).map(([n]) => n)
+  }, [datos])
+  const showsPorDia = useMemo(() => { const m = new Map<string, ShowProg[]>(); for (const s of datos?.shows ?? []) m.set(s.fecha, [...(m.get(s.fecha) ?? []), s]); return m }, [datos])
+  const conShows = !!datos?.conShows
   const rango = sel ? (sel.b ? (sel.a <= sel.b ? [sel.a, sel.b] : [sel.b, sel.a]) : [sel.a, sel.a]) : null
   const enRango = (f: string) => !!rango && f >= rango[0] && f <= rango[1]
   const tocar = (f: string) => setSel((s) => (!s || s.b ? { a: f, b: null } : { a: s.a, b: f }))
@@ -108,10 +115,11 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
                 <th className="px-3 py-2 font-medium">Día</th>
                 {columnas.map((c) => <th key={c} className="px-3 py-2 font-medium">{c}</th>)}
                 {columnas.length === 0 && <th className="px-3 py-2 font-medium">Turnos</th>}
+                {conShows && <th className="px-3 py-2 font-medium"><span className="inline-flex items-center gap-1"><Clapperboard size={12} />Shows</span></th>}
               </tr>
             </thead>
             <tbody>
-              {datos.dias.map((d) => <Fila key={d.fecha} dia={d} columnas={columnas} hoy={hoy} seleccionado={enRango(d.fecha)} onTocar={() => tocar(d.fecha)} etiqueta={etiqueta} />)}
+              {datos.dias.map((d) => <Fila key={d.fecha} dia={d} columnas={columnas} shows={conShows ? showsPorDia.get(d.fecha) ?? [] : null} hoy={hoy} seleccionado={enRango(d.fecha)} onTocar={() => tocar(d.fecha)} etiqueta={etiqueta} />)}
             </tbody>
           </table>
         </div>
@@ -165,7 +173,7 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
   )
 }
 
-function Fila({ dia, columnas, hoy, seleccionado, onTocar, etiqueta }: { dia: DiaProg; columnas: string[]; hoy: string; seleccionado: boolean; onTocar: () => void; etiqueta: Map<string, string> }) {
+function Fila({ dia, columnas, shows, hoy, seleccionado, onTocar, etiqueta }: { dia: DiaProg; columnas: string[]; shows: ShowProg[] | null; hoy: string; seleccionado: boolean; onTocar: () => void; etiqueta: Map<string, string> }) {
   const pasado = dia.fecha < hoy
   return (
     <tr onClick={onTocar} data-dia={dia.fecha} aria-selected={seleccionado} className={'cursor-pointer border-b border-rs-border/60 align-top transition ' + (seleccionado ? 'bg-rs-lime/10 ' : 'hover:bg-rs-raised/40 ') + (pasado ? 'opacity-50' : '')}>
@@ -173,6 +181,20 @@ function Fila({ dia, columnas, hoy, seleccionado, onTocar, etiqueta }: { dia: Di
       {!dia.abierto || dia.turnos.length === 0
         ? <td colSpan={Math.max(columnas.length, 1)} className="px-3 py-2 text-xs text-rs-muted">{!dia.abierto ? 'Cerrado (el local no abre ese día)' : 'Sin turnos ese día'}</td>
         : columnas.map((c) => { const t = dia.turnos.find((x) => x.nombre === c); return <td key={c} className="px-2 py-1.5">{t ? <Celda t={t} etiqueta={etiqueta} /> : <span className="px-1 text-xs text-rs-muted">—</span>}</td> })}
+      {shows && (
+        <td className="px-2 py-1.5" data-shows-dia={dia.fecha}>
+          {shows.length === 0 ? <span className="px-1 text-xs text-rs-muted">—</span> : (
+            <ul className="space-y-1">
+              {shows.map((s) => (
+                <li key={s.id} className={'rounded-md border border-rs-lime/40 bg-rs-lime/5 px-2 py-1 text-xs ' + (s.visible ? '' : 'opacity-60')} data-show-cal={s.titulo}>
+                  <span className="font-semibold">{s.titulo}</span>
+                  <span className="text-rs-muted"> · {s.turnos.length ? s.turnos.join(' y ') : 'todo el día'}{s.hora ? ` · ${s.hora} hs` : ''}{s.visible ? '' : ' · oculto'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </td>
+      )}
     </tr>
   )
 }
