@@ -33,6 +33,7 @@ export default function AvisosPush({ negocios, apagadosInicial, clavePublica, li
   const [activo, setActivo] = useState(false)          // este dispositivo tiene una suscripción
   const [instalada, setInstalada] = useState(false)    // el CRM corre como app (pantalla de inicio / ventana propia)
   const [esIos, setEsIos] = useState(false)
+  const [esSafariMac, setEsSafariMac] = useState(false)   // Safari en Mac: no tiene botón «Instalar», se agrega al Dock desde el menú Archivo
   const [instalar, setInstalar] = useState<EventoInstalar | null>(null)
   const [apagados, setApagados] = useState<Set<string>>(() => new Set(apagadosInicial))
   const [pending, start] = useTransition()
@@ -42,6 +43,7 @@ export default function AvisosPush({ negocios, apagadosInicial, clavePublica, li
     setSoporta(ok)
     setInstalada(window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true)
     setEsIos(/iPhone|iPad|iPod/.test(navigator.userAgent))
+    setEsSafariMac(/Macintosh/.test(navigator.userAgent) && !/iPhone|iPad|Chrome|Chromium|CriOS|Edg|OPR|Firefox/.test(navigator.userAgent) && navigator.maxTouchPoints < 2)
     if (!ok) return
     setPermiso(Notification.permission)
     try {
@@ -131,6 +133,7 @@ export default function AvisosPush({ negocios, apagadosInicial, clavePublica, li
               <h3 className="font-semibold">1 · Instalar la app</h3>
               {instalada ? <p className="text-rs-muted">Ya estás usando el CRM como aplicación.</p>
                 : instalar ? <button type="button" onClick={instalarApp} className="btn btn-sm"><Download size={14} /> Instalar RistoSuite</button>
+                : esSafariMac ? <p className="text-rs-muted">En Safari (Mac): menú <b>Archivo</b> → <b>Agregar al Dock</b>. Después abrí RistoSuite desde el Dock y volvé acá. (Con <b>Chrome</b> o <b>Edge</b> aparece directo el botón «Instalar».)</p>
                 : esIos ? <p className="text-rs-muted">En iPhone: tocá <b>Compartir</b> en Safari y elegí <b>Agregar a pantalla de inicio</b>. Después abrí la app desde ese ícono y volvé acá.</p>
                 : <p className="text-rs-muted">Desde el menú del navegador elegí <b>Instalar app</b> (o <b>Agregar a pantalla de inicio</b>). Si no aparece la opción, ya puede estar instalada.</p>}
             </section>

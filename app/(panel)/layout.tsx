@@ -18,10 +18,8 @@ import { contarPausados } from '@/lib/pausados'
 import { AvisoComandera, ComanderaProvider } from '@/components/comandera-auto'
 import { ZonaProvider } from '@/components/zona'
 
-/** App instalable (manifest, ícono de iPhone): por ahora solo para superadmin; el resto del panel no ofrece instalarla. */
+/** App instalable (manifest, ícono de iPhone): para cualquier usuario del panel. Sin el manifest Chrome/Edge no ofrecen "Instalar" y en Mac no hay otra forma de instalarla. */
 export async function generateMetadata(): Promise<Metadata> {
-  const ctx = await getContexto()
-  if (!ctx.esSuperadmin) return {}
   return {
     manifest: '/manifest.webmanifest',
     appleWebApp: { capable: true, title: 'RistoSuite', statusBarStyle: 'black-translucent' },
