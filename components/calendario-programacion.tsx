@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clapperboard, Lock, Sparkles, Trash2 } from 'lucide-react'
-import { cargarCalendario, cerrarRango, programarRango, quitarProgramacion, reabrirBloqueo, type CambioTurno, type DatosCalendario, type DiaProg, type ShowProg, type TurnoDia } from '@/app/(panel)/programacion-actions'
+import { aplicarCambios, cargarCalendario, cerrarRango, quitarProgramacion, reabrirBloqueo, type DatosCalendario, type DiaProg, type OpTurno, type ShowProg, type TurnoDia } from '@/app/(panel)/programacion-actions'
 import { useConfirm, useToast } from '@/components/feedback'
 import { FechaInput } from '@/components/inputs'
 import Modal from '@/components/modal'
@@ -212,81 +212,107 @@ function Celda({ t, etiqueta }: { t: TurnoDia; etiqueta: Map<string, string> }) 
   )
 }
 
-type Marca = 'on' | 'off' | 'mixto' | 'imposible'
-interface EstadoTurno { cerrar: boolean; yaBloqueado: boolean; dias: number; tipos: Record<string, Marca> }
+type Marca = 'on' | 'off' | 'mixto' | 'extra' | 'imposible'
+interface EstadoTurno { cerrar: boolean; reabrir: boolean; ofrecer: boolean; presente: number; abiertos: number; bloqueados: number; tipos: Record<string, Marca> }
 
-/** Cómo está hoy cada tipo en un turno, mirando los días elegidos: tildado si se ofrece todos esos días, a medias si solo algunos, sin tildar si ninguno. */
+/**
+ * Cómo está hoy cada tipo en un turno, mirando los días elegidos:
+ * tildado si se ofrece todos esos días, a medias si solo algunos, sin tildar si ninguno; “extra” si el tipo no rige esos días por su propia regla pero se puede habilitar
+ * para esas fechas; “imposible” si el tipo está limitado a otros turnos.
+ */
 function estadoInicial(nombre: string, dias: DiaProg[], tipos: { clave: string }[]): EstadoTurno {
-  const ts = dias.filter((d) => d.abierto).flatMap((d) => d.turnos.filter((t) => t.nombre === nombre))
+  const todos = dias.flatMap((d) => d.turnos.filter((t) => t.nombre === nombre))
+  const abiertos = dias.filter((d) => d.abierto).flatMap((d) => d.turnos.filter((t) => t.nombre === nombre))
   const marca = (clave: string): Marca => {
-    const posibles = ts.filter((t) => t.posibles.includes(clave))
-    if (posibles.length === 0) return 'imposible'
+    const posibles = todos.filter((t) => t.posibles.includes(clave))
+    if (posibles.length === 0) return todos.some((t) => t.habilitables.includes(clave)) ? 'extra' : 'imposible'
     const ofrecidos = posibles.filter((t) => t.tipos.includes(clave)).length
     return ofrecidos === posibles.length ? 'on' : ofrecidos === 0 ? 'off' : 'mixto'
   }
-  return { cerrar: false, yaBloqueado: ts.length > 0 && ts.every((t) => t.bloqueado), dias: ts.length, tipos: Object.fromEntries(tipos.map((t) => [t.clave, marca(t.clave)])) }
+  return { cerrar: false, reabrir: false, ofrecer: false, presente: todos.length, abiertos: abiertos.length, bloqueados: abiertos.filter((t) => t.bloqueado).length, tipos: Object.fromEntries(tipos.map((t) => [t.clave, marca(t.clave)])) }
 }
 
 function ModalProgramar({ desde, hasta, sede, dias, columnas, turnos, tipos, onClose, onListo }: { desde: string; hasta: string; sede: string | null; dias: DiaProg[]; columnas: string[]; turnos: TurnoWeb[]; tipos: { clave: string; etiqueta: string }[]; onClose: () => void; onListo: () => void }) {
   const toast = useToast()
   const [pend, start] = useTransition()
-  const inicial = useMemo(() => Object.fromEntries(columnas.map((n) => [n, estadoInicial(n, dias, tipos)])), [columnas, dias, tipos])
+  // los turnos del calendario y los que están armados pero no rigen en estos días (para poder ofrecerlos)
+  const nombres = useMemo(() => {
+    const extra = turnos.filter((t) => !columnas.some((c) => c.toLowerCase() === t.nombre.toLowerCase())).sort((a, b) => ([...a.horas].sort()[0] ?? '').localeCompare([...b.horas].sort()[0] ?? '')).map((t) => t.nombre)
+    return [...columnas, ...extra.filter((n, i) => extra.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i)]
+  }, [columnas, turnos])
+  const inicial = useMemo(() => Object.fromEntries(nombres.map((n) => [n, estadoInicial(n, dias, tipos)])), [nombres, dias, tipos])
   const [est, setEst] = useState<Record<string, EstadoTurno>>(inicial)
+  const [abrirDias, setAbrirDias] = useState(false)
   const cerrados = dias.filter((d) => !d.abierto).length
+  const poner = (n: string, c: Partial<EstadoTurno>) => setEst((x) => ({ ...x, [n]: { ...x[n], ...c } }))
   const tocarTipo = (n: string, clave: string) => setEst((x) => ({ ...x, [n]: { ...x[n], tipos: { ...x[n].tipos, [clave]: x[n].tipos[clave] === 'on' ? 'off' : 'on' } } }))
   const cambiosDe = (n: string) => ({
     activar: tipos.filter((t) => inicial[n].tipos[t.clave] !== 'on' && inicial[n].tipos[t.clave] !== 'imposible' && est[n].tipos[t.clave] === 'on').map((t) => t.clave),
-    quitar: tipos.filter((t) => inicial[n].tipos[t.clave] !== 'off' && inicial[n].tipos[t.clave] !== 'imposible' && est[n].tipos[t.clave] === 'off').map((t) => t.clave),
+    quitar: tipos.filter((t) => inicial[n].tipos[t.clave] !== 'off' && inicial[n].tipos[t.clave] !== 'extra' && inicial[n].tipos[t.clave] !== 'imposible' && est[n].tipos[t.clave] === 'off').map((t) => t.clave),
   })
-  const hayCambios = columnas.some((n) => { const c = cambiosDe(n); return c.activar.length + c.quitar.length > 0 || est[n].cerrar })
-  const horasDe = (n: string) => turnos.filter((t) => t.nombre.toLowerCase() === n.toLowerCase()).flatMap((t) => t.horas)
+  const hayOp = (n: string) => { const c = cambiosDe(n); return c.activar.length + c.quitar.length > 0 || est[n].cerrar || est[n].reabrir || est[n].ofrecer }
+  const hayCambios = abrirDias || nombres.some(hayOp)
+  const todosCerrados = columnas.length > 0 && columnas.every((n) => est[n].cerrar)
 
   const aplicar = () => start(async () => {
-    const cambios: CambioTurno[] = columnas.filter((n) => !est[n].cerrar).map((n) => ({ nombre: n, ...cambiosDe(n) })).filter((c) => c.activar.length + c.quitar.length > 0)
-    if (cambios.length > 0) { const r = await programarRango({ desde, hasta, sede, cambios }); if (!r.ok) { toast({ tipo: 'error', texto: r.error ?? 'No se pudo programar' }); return } }
-    const aCerrar = columnas.filter((n) => est[n].cerrar)
-    if (aCerrar.length > 0) {
-      const r = await cerrarRango({ desde, hasta, sede, todoElDia: aCerrar.length === columnas.length, horas: aCerrar.flatMap(horasDe), motivo: '' })
-      if (!r.ok) { toast({ tipo: 'error', texto: r.error ?? 'No se pudo cerrar' }); return }
-    }
-    toast({ texto: 'Programación guardada' })
+    const ops: OpTurno[] = nombres.filter(hayOp).map((n) => ({ nombre: n, ...cambiosDe(n), ofrecer: est[n].ofrecer, reabrir: est[n].reabrir, cerrar: est[n].cerrar }))
+    const r = await aplicarCambios({ desde, hasta, sede, abrirDias, cerrarTodoElDia: todosCerrados, turnos: ops })
+    if (!r.ok) { toast({ tipo: 'error', texto: r.error ?? 'No se pudo guardar' }); return }
+    toast({ texto: r.nota ? `Guardado. ${r.nota}` : 'Programación guardada' })
     onListo()
   })
 
   return (
     <Modal titulo="Qué se ofrece en estos días" onClose={onClose} ancho="max-w-2xl">
       <div className="space-y-4">
-        <p className="text-sm">Del <b>{fechaLarga(desde)}</b>{desde !== hasta && <> al <b>{fechaLarga(hasta)}</b></>}. Lo que ya está activo aparece tildado: agregá o sacá lo que quieras. Pasadas esas fechas, todo vuelve a la programación de siempre.</p>
-        {cerrados > 0 && <p className="rounded-md border border-rs-border/60 bg-rs-raised/30 px-3 py-2 text-xs text-rs-muted">{cerrados === dias.length ? 'El local no abre en ninguno de estos días.' : `El local no abre ${cerrados === 1 ? 'uno de estos días' : `${cerrados} de estos días`}: ahí no se cambia nada.`}</p>}
-        {columnas.length === 0 && <p className="text-sm text-rs-muted">No hay turnos en estos días. Cargalos en Configuración → Reservas web.</p>}
-        {columnas.map((n) => {
+        <p className="text-sm">Del <b>{fechaLarga(desde)}</b>{desde !== hasta && <> al <b>{fechaLarga(hasta)}</b></>}. Lo que ya está activo aparece tildado: agregá o sacá lo que quieras, abrí lo que está cerrado o cerrá lo que está abierto. Pasadas esas fechas, los tipos y turnos vuelven a la programación de siempre.</p>
+        {cerrados > 0 && (
+          <label className="flex items-start gap-2 rounded-md border border-rs-border/60 bg-rs-raised/30 px-3 py-2 text-sm" data-abrir-dias>
+            <input type="checkbox" checked={abrirDias} onChange={(e) => setAbrirDias(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#c8e62b]" />
+            <span>Abrir {cerrados === dias.length ? 'estos días' : cerrados === 1 ? 'el día en que el local no abre' : `los ${cerrados} días en que el local no abre`}<span className="block text-xs text-rs-muted">Son días fuera de los días de apertura habituales: se agregan como días extra y se ofrece lo que el turno tenga ese día de la semana.</span></span>
+          </label>
+        )}
+        {nombres.length === 0 && <p className="text-sm text-rs-muted">No hay turnos armados. Cargalos en Configuración → Reservas web.</p>}
+        {nombres.map((n) => {
           const e = est[n], ini = inicial[n]
-          if (ini.dias === 0) return (
-            <fieldset key={n} className="rounded-md border border-rs-border/60 bg-rs-raised/20 p-3" data-modal-turno={n}><legend className="px-1 text-sm font-semibold">{n}</legend><p className="text-xs text-rs-muted">Este turno no rige en los días elegidos.</p></fieldset>
+          if (ini.presente === 0) return (
+            <fieldset key={n} className="space-y-2 rounded-md border border-rs-border/60 bg-rs-raised/20 p-3" data-modal-turno={n}>
+              <legend className="px-1 text-sm font-semibold">{n}</legend>
+              <p className="text-xs text-rs-muted">Este turno no rige en los días elegidos.</p>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={e.ofrecer} onChange={(ev) => poner(n, { ofrecer: ev.target.checked })} className="h-4 w-4 accent-[#c8e62b]" />Ofrecer este turno en estas fechas</label>
+              {e.ofrecer && <p className="text-xs text-rs-muted">Se ofrece con los mismos horarios y tipos que tiene los demás días. Después podés ajustar los tipos volviendo a abrir esta ventana.</p>}
+            </fieldset>
           )
+          const bloqueado = ini.bloqueados > 0
           return (
             <fieldset key={n} className={'space-y-2 rounded-md border p-3 ' + (e.cerrar ? 'border-rs-danger/50 bg-rs-danger/5' : 'border-rs-border/60 bg-rs-raised/20')} data-modal-turno={n}>
-              <legend className="px-1 text-sm font-semibold">{n} <span className="text-xs font-normal text-rs-muted">· {ini.dias} día{ini.dias === 1 ? '' : 's'}</span></legend>
-              {ini.yaBloqueado && <p className="text-xs text-rs-danger">Este turno ya está bloqueado en esos días. Para reabrirlo, usá “Reabrir” en la lista de bloqueos de abajo.</p>}
+              <legend className="px-1 text-sm font-semibold">{n} <span className="text-xs font-normal text-rs-muted">· {ini.presente} día{ini.presente === 1 ? '' : 's'}</span></legend>
               <div>
                 <p className="label">Tipos de reserva que se ofrecen</p>
                 <div className="flex flex-wrap gap-1.5">
                   {tipos.map((x) => {
-                    const m = e.tipos[x.clave]
-                    const clase = m === 'on' ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : m === 'mixto' ? 'border-dashed border-rs-lime/70 bg-rs-lime/5 text-rs-lime' : m === 'imposible' ? 'cursor-not-allowed border-rs-border/50 text-rs-muted line-through opacity-50' : 'border-rs-control text-rs-muted hover:border-rs-lime/40'
+                    const m = e.tipos[x.clave], ini0 = ini.tipos[x.clave]
+                    const apagado = m === 'imposible' || e.cerrar
+                    const clase = m === 'on' ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : m === 'mixto' ? 'border-dashed border-rs-lime/70 bg-rs-lime/5 text-rs-lime' : m === 'imposible' ? 'cursor-not-allowed border-rs-border/50 text-rs-muted line-through opacity-50' : ini0 === 'extra' ? 'border-dashed border-rs-control text-rs-muted hover:border-rs-lime/40' : 'border-rs-control text-rs-muted hover:border-rs-lime/40'
                     return (
-                      <label key={x.clave} title={m === 'imposible' ? 'Ese tipo no está disponible en estos días por su propia regla (Configuración → Tipos de reserva)' : m === 'mixto' ? 'Se ofrece solo algunos de estos días: tocalo para ofrecerlo todos' : undefined}
-                        className={'inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition ' + (m === 'imposible' || e.cerrar ? '' : 'cursor-pointer ') + clase}>
-                        <input type="checkbox" className="sr-only" aria-label={`${x.etiqueta} (${n})`} disabled={m === 'imposible' || e.cerrar} checked={m === 'on' || m === 'mixto'} onChange={() => tocarTipo(n, x.clave)} />{x.etiqueta}{m === 'mixto' ? ' ·' : ''}
+                      <label key={x.clave} title={m === 'imposible' ? 'Ese tipo está limitado a otros turnos (Configuración → Tipos de reserva)' : ini0 === 'extra' ? 'Ese tipo no se ofrece esos días por su propia regla: si lo tildás, se habilita para estas fechas' : m === 'mixto' ? 'Se ofrece solo algunos de estos días: tocalo para ofrecerlo todos' : undefined}
+                        className={'inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition ' + (apagado ? '' : 'cursor-pointer ') + clase}>
+                        <input type="checkbox" className="sr-only" aria-label={`${x.etiqueta} (${n})`} disabled={apagado} checked={m === 'on' || m === 'mixto'} onChange={() => tocarTipo(n, x.clave)} />{ini0 === 'extra' && m !== 'on' ? '+ ' : ''}{x.etiqueta}{m === 'mixto' ? ' ·' : ''}
                       </label>
                     )
                   })}
                 </div>
-                <p className="mt-1 text-xs text-rs-muted">Con línea punteada: se ofrece solo algunos de los días elegidos. Con una raya encima: no se puede ofrecer esos días por la regla del propio tipo.</p>
+                <p className="mt-1 text-xs text-rs-muted">Línea punteada: se ofrece solo algunos de los días elegidos. Con «+»: no se ofrece esos días por la regla del propio tipo, pero lo podés habilitar para estas fechas. Tachado: el tipo está limitado a otros turnos.</p>
               </div>
-              {!ini.yaBloqueado && (
+              {bloqueado && (
+                <label className="flex items-center gap-2 text-sm text-rs-lime" data-reabrir>
+                  <input type="checkbox" checked={e.reabrir} disabled={e.cerrar} onChange={(ev) => poner(n, { reabrir: ev.target.checked })} className="h-4 w-4 accent-[#c8e62b]" />
+                  Reabrir este turno <span className="text-xs text-rs-muted">(está bloqueado {ini.bloqueados === ini.abiertos ? 'en todos esos días' : `en ${ini.bloqueados} de ${ini.abiertos} días`})</span>
+                </label>
+              )}
+              {ini.bloqueados < ini.abiertos && (
                 <label className="flex items-center gap-2 text-sm text-rs-danger">
-                  <input type="checkbox" checked={e.cerrar} onChange={(ev) => setEst((x) => ({ ...x, [n]: { ...x[n], cerrar: ev.target.checked } }))} className="h-4 w-4" />
+                  <input type="checkbox" checked={e.cerrar} onChange={(ev) => poner(n, { cerrar: ev.target.checked, reabrir: ev.target.checked ? false : e.reabrir })} className="h-4 w-4" />
                   No se ofrece este turno en estas fechas (cerrar)
                 </label>
               )}
