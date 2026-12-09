@@ -8,13 +8,18 @@ export default async function ShowsPage() {
   const ctx = await getContexto()
   if (!ctx.modulosActivos.shows) redirect('/')
   const { supabase, negocio } = ctx
-  const [{ data: shows }, { data: ubic }] = await Promise.all([
-    supabase.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible').eq('negocio_id', negocio.id).order('fecha').order('hora').limit(2000),
+  const [{ data: shows }, { data: ubic }, { data: cfg }, { data: sedes }] = await Promise.all([
+    supabase.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible, turnos').eq('negocio_id', negocio.id).order('fecha').order('hora').limit(2000),
     supabase.from('ubicaciones').select('id, nombre').eq('negocio_id', negocio.id).eq('activo', true).order('orden').order('nombre'),
+    supabase.from('reservas_web_config').select('turnos').eq('negocio_id', negocio.id).maybeSingle(),
+    supabase.from('reservas_web_sedes').select('turnos').eq('negocio_id', negocio.id),
   ])
+  // los turnos del sitio de reservas (los del negocio y los de cada sede), sin repetir
+  const turnos: string[] = []
+  for (const l of [cfg?.turnos, ...(sedes ?? []).map((s) => s.turnos)]) for (const t of Array.isArray(l) ? l : []) { const n = String((t as { nombre?: unknown })?.nombre ?? '').trim(); if (n && !turnos.some((x) => x.toLowerCase() === n.toLowerCase())) turnos.push(n) }
   return (
     <ShowsAdmin
-      shows={(shows ?? []) as Show[]} ubicaciones={ubic ?? []} slug={negocio.slug} negocio={negocio.nombre} hoy={hoyEn(negocio.zona_horaria)}
+      shows={(shows ?? []) as Show[]} ubicaciones={ubic ?? []} turnosSitio={turnos} slug={negocio.slug} negocio={negocio.nombre} hoy={hoyEn(negocio.zona_horaria)}
       puedeEscribir={ctx.puedeEscribir} puedeEliminar={ctx.puedeAdministrar}
     />
   )

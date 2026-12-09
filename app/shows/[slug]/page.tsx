@@ -5,6 +5,7 @@ import { urlImagen } from '@/lib/carta'
 import { hoyEn } from '@/lib/fechas'
 import { iconosMarca, normalizarMarca, origenCrm, urlAbsoluta, variablesMarca, type Marca } from '@/lib/marca'
 import { resolverModulos } from '@/lib/modulos'
+import { estiloFuente } from '@/lib/fuentes-marca'
 import { enlaceReservaShow, type Show } from '@/lib/shows'
 import { createAdminClient } from '@/lib/supabase/server'
 
@@ -20,7 +21,7 @@ async function cargar(slug: string) {
   if (!modulos.shows) return null
   const hoy = hoyEn(negocio.zona_horaria as string)
   const [{ data: shows }, { data: ubic }, { data: web }] = await Promise.all([
-    admin.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible').eq('negocio_id', negocio.id).eq('visible', true).gte('fecha', hoy).order('fecha').order('hora').limit(200),
+    admin.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible, turnos').eq('negocio_id', negocio.id).eq('visible', true).gte('fecha', hoy).order('fecha').order('hora').limit(200),
     admin.from('ubicaciones').select('id, nombre').eq('negocio_id', negocio.id),
     admin.from('reservas_web_config').select('marca, activo').eq('negocio_id', negocio.id).maybeSingle(),
   ])
@@ -48,7 +49,7 @@ export default async function ShowsPublicosPage({ params }: { params: Promise<{ 
   return (
     <>
       {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
-      <div className="min-h-screen">
+      <div className="min-h-screen" style={estiloFuente(marca.fuente)}>
         <header className={'relative isolate overflow-hidden border-b border-rs-raised bg-rs-header px-4 text-center ' + (marca.logo_url ? 'pb-5 pt-8' : 'pb-4 pt-8')}>
           {marca.ornamento_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={marca.ornamento_url} alt="" aria-hidden className="pointer-events-none absolute -right-8 -top-4 -z-10 w-48 select-none opacity-25 sm:-right-4 sm:w-64" />}
           {marca.logo_url && (marca.logo_forma === 'libre'
@@ -66,7 +67,7 @@ export default async function ShowsPublicosPage({ params }: { params: Promise<{ 
               const ubic = s.ubicacion_id ? d.nombreUbic.get(s.ubicacion_id) ?? null : null
               return (
                 <li key={s.id}>
-                  <TarjetaShow show={{ titulo: s.titulo, descripcion: s.descripcion, img: urlImagen(s.imagen_path), hora: s.hora, ubicacion: ubic, modalidad: s.modalidad, enlace: s.enlace }} fecha={s.fecha}
+                  <TarjetaShow show={{ titulo: s.titulo, descripcion: s.descripcion, img: urlImagen(s.imagen_path), hora: s.hora, ubicacion: ubic, modalidad: s.modalidad, enlace: s.enlace, turnos: s.turnos ?? [] }} fecha={s.fecha}
                     reservarHref={s.modalidad === 'reserva' && d.sePuedeReservar ? enlaceReservaShow(slug, s, ubic) : null} />
                 </li>
               )

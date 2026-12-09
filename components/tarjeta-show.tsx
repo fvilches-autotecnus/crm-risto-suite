@@ -3,7 +3,7 @@ import { fechaLarga, horaCorta } from '@/lib/fechas'
 import { modalidadDe, type ModalidadShow } from '@/lib/shows'
 
 /** Lo que muestra la tarjeta de un show (la cartelera pública y el sitio de reservas usan la misma). */
-export interface DatosTarjetaShow { titulo: string; descripcion: string | null; img: string | null; hora: string | null; ubicacion: string | null; modalidad: ModalidadShow; enlace: string | null }
+export interface DatosTarjetaShow { titulo: string; descripcion: string | null; img: string | null; hora: string | null; ubicacion: string | null; modalidad: ModalidadShow; enlace: string | null; turnos?: string[] }
 interface Boton { clave: string; texto: string; href: string; principal: boolean; externo: boolean }
 
 /**
@@ -36,6 +36,7 @@ export function TarjetaShow({ show: s, fecha, reservarHref = null, aviso }: { sh
         {enSitio ? <h3 className="text-base font-bold">{s.titulo}</h3> : <h2 className="text-lg font-bold">{s.titulo}</h2>}
         <p className={'flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-rs-muted ' + (enSitio ? '' : 'mt-1')}>
           {fecha && <span className="capitalize">{fechaLarga(fecha)}</span>}
+          {!!s.turnos?.length && <span className="inline-flex items-center gap-1" data-turno-show><Clock size={13} />{s.turnos.join(' y ')}</span>}
           {s.hora && <span className="inline-flex items-center gap-1"><Clock size={13} />{horaCorta(s.hora)} hs</span>}
           <span className="inline-flex items-center gap-1"><MapPin size={13} />{s.ubicacion ?? 'Todo el local'}</span>
         </p>

@@ -4,7 +4,7 @@ import { UUID } from '@/lib/validar'
 import { revalidatePath } from 'next/cache'
 import { getContexto } from '@/lib/context'
 import { borrarImagenBucket, imagenDelNegocio, subirImagenBucket, type ResultadoSubida } from '@/lib/imagenes-bucket'
-import { MODALIDADES, normalizarEnlace } from '@/lib/shows'
+import { MODALIDADES, limpiarTurnosShow, normalizarEnlace } from '@/lib/shows'
 import type { ActionResult } from './actions'
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
@@ -39,7 +39,7 @@ export async function guardarShow(_prev: ActionResult | null, fd: FormData): Pro
   }
   const imagen = text(fd, 'imagen_path') || null
   if (imagen && !imagenDelNegocio(imagen, ctx.negocio.id)) return fail('La imagen no es válida: volvé a subirla')
-  const fila = { titulo, descripcion: descripcion || null, imagen_path: imagen, fecha, hora: hora || null, ubicacion_id: ubicacion || null, modalidad, enlace, visible: fd.get('visible') === 'on' }
+  const fila = { titulo, descripcion: descripcion || null, imagen_path: imagen, fecha, hora: hora || null, ubicacion_id: ubicacion || null, modalidad, enlace, visible: fd.get('visible') === 'on', turnos: limpiarTurnosShow(fd.getAll('turnos')) }
   if (id) {
     if (!UUID.test(id)) return fail('Show no válido')
     const { data: previo } = await ctx.supabase.from('shows').select('imagen_path').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()

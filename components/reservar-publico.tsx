@@ -18,7 +18,7 @@ import { HorariosAgrupados } from '@/components/horarios-agrupados'
 import { limpiarCampana, resumenPromoElegida, textoPrecioPromo, totalPromo } from '@/lib/promos'
 import { cuandoTexto, type TurnoPublico } from '@/lib/turnos-web'
 import { TarjetaShow } from '@/components/tarjeta-show'
-import type { ShowWeb } from '@/lib/shows'
+import { showEnTurno, type ShowWeb } from '@/lib/shows'
 import type { Marca } from '@/lib/marca'
 import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
@@ -125,17 +125,20 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     setCampana(limpiarCampana(q.get('c')))
+    turnoPedido.current = (q.get('turno') ?? '').trim().slice(0, 30) || null
     const t = q.get('tipo'); if (t && tipos.some((x) => x.value === t)) setTipo(t)   // enlace que ya trae el tipo de reserva elegido
     // enlace de un show: ya trae la fecha (dentro de lo que se puede reservar) y la ubicación del show
     const f = q.get('fecha'); if (f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f >= hoy && f <= sumarDias(hoy, cfgBase.dias_adelante)) setFecha(f)
     const u = q.get('ubicacion'); const hit = u ? ubicaciones.find((x) => sinTildes(x) === sinTildes(u)) : null; if (hit) setUbicacion(hit)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const showsDelDia = useMemo(() => shows.filter((s) => s.fecha === fecha), [shows, fecha])   // los shows del día elegido (cada uno dice dónde es)
   const [slots, setSlots] = useState<SlotWeb[] | null>(null)
   const [turnos, setTurnos] = useState<TurnoPublico[]>([])
   const [cargandoSlots, setCargandoSlots] = useState(false)
   const [errorSlots, setErrorSlots] = useState<string | null>(null)
   const [hora, setHora] = useState('')
+  // los shows del día elegido (cada uno dice dónde es); si el show es de ciertos turnos y el cliente ya eligió un horario de otro turno, no se le avisa
+  const turnoElegido = hora ? (slots?.find((x) => x.hora === hora)?.turno ?? turnos.find((t) => t.horas.includes(hora))?.nombre ?? null) : null
+  const showsDelDia = useMemo(() => shows.filter((s) => s.fecha === fecha && showEnTurno(s.turnos, turnoElegido)), [shows, fecha, turnoElegido])
   const [modo, setModo] = useState<'elegir' | 'asesor' | null>(puedeElegir ? null : 'asesor')
   const [plano, setPlano] = useState<{ salones: SalonWeb[]; mesas: MesaWeb[] } | null>(null)
   const [cargandoPlano, setCargandoPlano] = useState(false)
@@ -153,6 +156,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   const [noAbrioWA, setNoAbrioWA] = useState(false)
   const [redirigiendo, setRedirigiendo] = useState('')   // nombre de la sede cuyo sitio propio se está abriendo
   const refDatos = useRef<HTMLDivElement>(null)
+  const turnoPedido = useRef<string | null>(null)   // turno que trae el enlace de un show: se elige el primer horario libre de ese turno en la primera búsqueda
 
   const elegirSede = (id: string) => {
     // Una sede con sitio propio (otra marca, otro WhatsApp): el cliente pasa a ese sitio. Solo cuando este sitio ofrece varias sedes (en el de una sola sede nunca se redirige: sería un bucle).
@@ -183,7 +187,10 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
       if (r === 'tiempo' || r === 'fallo') { setSlots(null); setTurnos([]); setErrorSlots(conCodigo('No pudimos buscar los horarios. Revisá tu conexión y volvé a intentar.', r === 'tiempo' ? 2001 : 2002)); return }
       if (!r.ok) { setSlots(null); setTurnos([]); setErrorSlots(r.error); return }
       setSlots(r.slots); setTurnos(r.turnos)
-      setHora((h) => (r.slots.some((s) => s.hora === h && s.disponible) ? h : ''))
+      const pedido = turnoPedido.current; turnoPedido.current = null
+      const delTurno = pedido ? r.turnos.find((tn) => !tn.cerrado && tn.nombre.trim().toLowerCase() === pedido.toLowerCase()) : null
+      const horaDelTurno = delTurno ? r.slots.find((s) => s.disponible && delTurno.horas.includes(s.hora))?.hora ?? '' : ''
+      setHora((h) => (r.slots.some((s) => s.hora === h && s.disponible) ? h : horaDelTurno))
     }, 250)
     return () => { vivo = false; clearTimeout(t) }
   }, [slug, fecha, personas, ubicacion, sedeId, listo, tipo, cfg.personas_sin_reserva])

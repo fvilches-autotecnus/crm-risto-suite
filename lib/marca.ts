@@ -3,7 +3,7 @@
 /** `videos` (hasta 3, sin sonido) y `video_poster`: portada en movimiento detrás del logo, en el encabezado del sitio de reservas; si hay varios, se pasan uno tras otro. */
 export interface Marca { logo_url: string | null; ornamento_url: string | null; color_fondo: string | null; color_acento: string | null; lema: string | null; logo_forma: 'redondo' | 'libre' | null; videos: string[] | null; video_poster: string | null; fuente: Fuente | null }
 /** Letras propias que puede tener un sitio (se cargan en la página del sitio de reservas); sin elegir, se usa la del sistema. */
-export const FUENTES = ['rubik'] as const
+export const FUENTES = ['rubik', 'archivo'] as const
 export type Fuente = (typeof FUENTES)[number]
 export const MARCA_VACIA: Marca = { logo_url: null, ornamento_url: null, color_fondo: null, color_acento: null, lema: null, logo_forma: null, videos: null, video_poster: null, fuente: null }
 export const MAX_VIDEOS_PORTADA = 3

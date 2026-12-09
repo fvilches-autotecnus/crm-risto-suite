@@ -10,12 +10,9 @@ import { cargarMarcaSitio, resolverSitio } from '@/lib/sitio-reservas'
 import { labelTipo } from '@/lib/reservas'
 import { urlImagen } from '@/lib/carta'
 import type { ShowWeb } from '@/lib/shows'
-import { Rubik } from 'next/font/google'
+import { estiloFuente } from '@/lib/fuentes-marca'
 import { createAdminClient } from '@/lib/supabase/server'
 import type { PromoWeb, SedeWeb, TipoWeb } from './actions'
-
-/** Rubik: la letra de la marca de Corner (manual de marca). Se carga desde el propio sitio (sin pedir nada a Google) y solo se usa si la marca del local la pide. */
-const rubik = Rubik({ subsets: ['latin'], weight: ['400', '500', '600', '700'], display: 'swap' })
 
 const esComodin = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().startsWith('cualquier')
 
@@ -63,11 +60,11 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   let showsWeb: ShowWeb[] = []
   if (resolverModulos(negocio.modulos).shows) {
     const [{ data: sh }, { data: ubTodas }] = await Promise.all([
-      admin.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace').eq('negocio_id', negocio.id).eq('visible', true).gte('fecha', hoyEn(negocio.zona_horaria as string)).order('fecha').order('hora').limit(300),
+      admin.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, turnos').eq('negocio_id', negocio.id).eq('visible', true).gte('fecha', hoyEn(negocio.zona_horaria as string)).order('fecha').order('hora').limit(300),
       admin.from('ubicaciones').select('id, nombre').eq('negocio_id', negocio.id),
     ])
     const nombreUbic = new Map((ubTodas ?? []).map((u) => [u.id as string, u.nombre as string]))
-    showsWeb = (sh ?? []).map((s) => ({ id: s.id as string, titulo: s.titulo as string, descripcion: (s.descripcion as string | null) ?? null, img: urlImagen(s.imagen_path as string | null), fecha: s.fecha as string, hora: (s.hora as string | null) ?? null, ubicacion: s.ubicacion_id ? nombreUbic.get(s.ubicacion_id as string) ?? null : null, modalidad: s.modalidad as ShowWeb['modalidad'], enlace: (s.enlace as string | null) ?? null }))
+    showsWeb = (sh ?? []).map((s) => ({ id: s.id as string, titulo: s.titulo as string, descripcion: (s.descripcion as string | null) ?? null, img: urlImagen(s.imagen_path as string | null), fecha: s.fecha as string, hora: (s.hora as string | null) ?? null, ubicacion: s.ubicacion_id ? nombreUbic.get(s.ubicacion_id as string) ?? null : null, modalidad: s.modalidad as ShowWeb['modalidad'], enlace: (s.enlace as string | null) ?? null, turnos: ((s.turnos as string[] | null) ?? []) }))
   }
   // Sedes: si el negocio tiene, el cliente elige una y todo sale de lo que esa sede tiene activo (su WhatsApp, ubicaciones, plano, horarios)
   const { data: info } = await admin.rpc('web_sedes_info', { p: { negocio: slugNegocio } })
@@ -121,7 +118,7 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   const marca = sitio.marca
   const vars = variablesMarca(marca)
   return (
-    <div style={marca.fuente === 'rubik' ? { fontFamily: rubik.style.fontFamily } : undefined}>
+    <div style={estiloFuente(marca.fuente)}>
     {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
     <ReservarPublico slug={slugNegocio} listaEspera={resolverModulos(negocio.modulos).lista_espera} sinWhatsappNegocio={sinWaNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} redirecciones={redirecciones} hermanas={hermanas} selectorSutil={(negocio.modulos as Record<string, unknown> | null)?.sede_selector === 'sutil'} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}}
       cfg={cfgSitio(cfg)}

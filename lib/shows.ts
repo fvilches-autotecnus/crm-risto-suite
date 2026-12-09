@@ -18,10 +18,20 @@ export const modalidadDe = (c: string) => MODALIDADES.find((m) => m.clave === c)
 export interface Show {
   id: string; titulo: string; descripcion: string | null; imagen_path: string | null
   fecha: string; hora: string | null; ubicacion_id: string | null; modalidad: ModalidadShow; enlace: string | null; visible: boolean
+  /** Nombres de los turnos del sitio en que se da el show (migración 0126); vacío o null = todo el día. */
+  turnos?: string[] | null
 }
 
 /** Un show tal como lo ve el sitio de reservas: con la dirección de su imagen y el nombre de su ubicación (null = todo el local). */
-export interface ShowWeb { id: string; titulo: string; descripcion: string | null; img: string | null; fecha: string; hora: string | null; ubicacion: string | null; modalidad: ModalidadShow; enlace: string | null }
+export interface ShowWeb { id: string; titulo: string; descripcion: string | null; img: string | null; fecha: string; hora: string | null; ubicacion: string | null; modalidad: ModalidadShow; enlace: string | null; turnos: string[] }
+
+/** ¿El show se da en ese turno? Sin turnos marcados = todo el día; sin turno elegido todavía = sí (se ve el aviso). Los nombres se comparan sin distinguir mayúsculas. */
+export const showEnTurno = (turnos: string[] | null | undefined, turno: string | null | undefined) =>
+  !turnos?.length || !turno || turnos.some((t) => t.trim().toLowerCase() === turno.trim().toLowerCase())
+
+/** Limpia los turnos que llegan del navegador: sin repetidos ni vacíos, hasta 8 de 30 letras. */
+export const limpiarTurnosShow = (l: unknown[]): string[] =>
+  [...new Set(l.map((x) => String(x).trim().replace(/\s+/g, ' ')).filter((x) => x.length > 0 && x.length <= 30))].slice(0, 8)
 
 /** Lo que escribe la persona en "enlace" → URL lista para usar. '' → null (sin enlace); algo que no es un enlace ni un teléfono → undefined. */
 export function normalizarEnlace(texto: string): string | null | undefined {
@@ -38,8 +48,9 @@ export function normalizarEnlace(texto: string): string | null | undefined {
 export const codigoCampanaShow = (titulo: string, fecha: string) =>
   `show-${sinTildes(titulo).slice(0, 22).replace(/-+$/, '')}-${fecha.slice(5, 7)}${fecha.slice(8, 10)}`.replace(/-+/g, '-')
 
-/** Enlace (relativo) al sitio de reservas con la fecha, la ubicación y la campaña del show. Pasa la ubicación solo si el show es de una. */
-export function enlaceReservaShow(slug: string, s: Pick<Show, 'titulo' | 'fecha'>, ubicacion: string | null): string {
-  const q = new URLSearchParams({ fecha: s.fecha, ...(ubicacion ? { ubicacion } : {}), c: codigoCampanaShow(s.titulo, s.fecha) })
+/** Enlace (relativo) al sitio de reservas con la fecha, la ubicación, el turno (si es de uno solo) y la campaña del show. Pasa la ubicación solo si el show es de una. */
+export function enlaceReservaShow(slug: string, s: Pick<Show, 'titulo' | 'fecha'> & { turnos?: string[] | null }, ubicacion: string | null): string {
+  // si el show es de un solo turno, el enlace ya trae ese turno elegido (con varios turnos no se elige ninguno)
+  const q = new URLSearchParams({ fecha: s.fecha, ...(ubicacion ? { ubicacion } : {}), ...(s.turnos?.length === 1 ? { turno: s.turnos[0] } : {}), c: codigoCampanaShow(s.titulo, s.fecha) })
   return `/reservar/${slug}?${q.toString()}`
 }
