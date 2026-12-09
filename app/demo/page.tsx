@@ -11,5 +11,7 @@ export const metadata: Metadata = { title: 'Demo · RistoSuite' }
 export default async function DemoPage() {
   const ctx = await getContexto()
   if (!ctx.esSuperadmin) redirect('/')
-  return <DemoEscena existe={ctx.negocios.some((n) => n.slug === SLUG_DEMO)} slug={SLUG_DEMO} />
+  const demo = ctx.negocios.find((n) => n.slug === SLUG_DEMO)
+  const origenes = ctx.negocios.filter((n) => n.slug !== SLUG_DEMO).map((n) => ({ id: n.id, nombre: n.nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  return <DemoEscena existe={!!demo} slug={SLUG_DEMO} nombre={demo?.nombre} origenes={origenes} />
 }

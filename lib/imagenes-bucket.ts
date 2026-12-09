@@ -25,8 +25,11 @@ export async function subirImagenBucket(negocioId: string, archivo: FormDataEntr
   return { ok: true, path }
 }
 
-/** Borra una imagen del bucket (si no se pudo borrar queda huérfana: no afecta a nadie). */
-export async function borrarImagenBucket(path: string | null | undefined) {
-  if (!path || !IMAGEN_RE.test(path)) return
+/**
+ * Borra una imagen del bucket (si no se pudo borrar queda huérfana: no afecta a nadie).
+ * Solo borra imágenes del negocio que la pide: la demo copia la carta de un negocio real apuntando a las mismas imágenes y borrar un producto de la demo no debe sacárselas al real.
+ */
+export async function borrarImagenBucket(path: string | null | undefined, negocioId: string) {
+  if (!path || !imagenDelNegocio(path, negocioId)) return
   try { await createAdminClient().storage.from('carta').remove([path]) } catch { /* huérfana */ }
 }

@@ -38,6 +38,8 @@ interface Props {
   variante?: Variante
   /** Módulo "Lista de espera": con horarios completos se ofrece anotarse. */
   listaEspera?: boolean
+  /** Sitio del negocio de demostración (/demo): dentro del celular de la demo, el paso «Enviar por WhatsApp» se emula en el chat en vez de abrir WhatsApp. */
+  demo?: boolean
 }
 
 const sumarDias = (iso: string, d: number) => new Date(new Date(iso + 'T12:00:00Z').getTime() + d * 86400000).toISOString().slice(0, 10)
@@ -81,7 +83,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false }: Props) {
+export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false, demo = false }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -238,6 +240,12 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
     setSel([m.id])
   }
 
+  /** En la demo (sitio dentro del celular de /demo) el mensaje de WhatsApp no se abre: se le pasa al chat de la pantalla, que lo muestra y responde como el bot. */
+  const emularWhatsapp = (url: string): boolean => {
+    if (!demo || typeof window === 'undefined' || window.parent === window) return false
+    window.parent.postMessage({ tipo: 'rs-demo-whatsapp', texto: new URL(url).searchParams.get('text') ?? '' }, window.location.origin)
+    return true
+  }
   const listoParaDatos = !!hora && (promos.length === 0 || !!promoElegida) && (cualquiera || modo === 'asesor' || (modo === 'elegir' && seleccionValida))
   const enviar = (e: React.FormEvent) => {
     e.preventDefault(); if (enviando) return; setError(null)
@@ -256,7 +264,9 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
         const destino = r.directo ? null : urlWA(r)
         flushSync(() => setResultado(r))
         window.scrollTo({ top: 0 })
-        if (destino) {
+        if (destino && demo && typeof window !== 'undefined' && window.parent !== window) {
+          setTimeout(() => emularWhatsapp(destino), ESPERA_ANTES_DE_WHATSAPP_MS + 700)   // se alcanza a ver el «Último paso», como cuando WhatsApp se abre solo
+        } else if (destino) {
           // Si 4 s después de intentar abrir WhatsApp la página sigue a la vista (nunca se ocultó), se avisa con un código.
           let salio = false
           const alOcultar = () => { if (document.visibilityState === 'hidden') salio = true }
@@ -330,7 +340,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
             {(resultado.mesas || puedeElegir) && <p><span className="text-rs-muted">Mesa:</span> <b>{resultado.mesas ? tr(`Mesa ${resultado.mesas} (la confirmamos con vos)`) : 'La elige un asesor'}</b></p>}
           </div>
           {resultado.mensaje && <p className="whitespace-pre-line text-sm text-rs-muted">{resultado.mensaje}</p>}
-          <a href={urlWA(resultado)} className="btn btn-primary h-12 w-full text-base"><MessageCircle size={18} />Enviar por WhatsApp</a>
+          <a href={urlWA(resultado)} onClick={(e) => { if (emularWhatsapp(urlWA(resultado))) e.preventDefault() }} className="btn btn-primary h-12 w-full text-base"><MessageCircle size={18} />Enviar por WhatsApp</a>
           {noAbrioWA && <p role="alert" className="rounded-md border border-rs-danger/40 bg-rs-danger/10 px-3 py-2 text-sm text-rs-danger">{tr(conCodigo('WhatsApp no se abrió solo. Tocá el botón "Enviar por WhatsApp".', 5001))}</p>}
           <p className="text-xs text-rs-muted">{tr('Si WhatsApp no se abrió, tocá el botón. La solicitud espera 48 horas. Después de que escribas, un asesor te confirma la reserva.')}</p>
           <button type="button" onClick={() => { setResultado(null); setHora(''); setSel([]); setForm({ nombre: '', apellido: '', telefono: '', cumple_dia: '', cumple_mes: '', cumple_anio: '', observaciones: '', web: '' }); setModo(puedeElegir ? null : 'asesor') }} className="btn w-full">Hacer otra reserva</button>

@@ -12,5 +12,5 @@ export const PANTALLAS_DEMO: { ruta: string; etiqueta: string }[] = [
   { ruta: '/clientes', etiqueta: 'Clientes' },
   { ruta: '/metricas', etiqueta: 'Métricas' },
 ]
-const EXTRAS = ['/cumpleanos', '/vouchers', '/consultas', '/resenas', '/carta', '/programacion']
+const EXTRAS = ['/reservas?rango=todas', '/cumpleanos', '/vouchers', '/consultas', '/resenas', '/carta', '/programacion']
 export const RUTAS_DEMO = new Set([...PANTALLAS_DEMO.map((p) => p.ruta), ...EXTRAS])

@@ -46,7 +46,7 @@ export async function guardarShow(_prev: ActionResult | null, fd: FormData): Pro
     if (!previo) return fail('El show ya no existe')
     const { error: e } = await ctx.supabase.from('shows').update(fila).eq('id', id).eq('negocio_id', ctx.negocio.id)
     if (e) return fail('No se pudo guardar el show')
-    if (previo.imagen_path && previo.imagen_path !== imagen) await borrarImagenBucket(previo.imagen_path)
+    if (previo.imagen_path && previo.imagen_path !== imagen) await borrarImagenBucket(previo.imagen_path, ctx.negocio.id)
   } else {
     const { error: e } = await ctx.supabase.from('shows').insert({ negocio_id: ctx.negocio.id, ...fila })
     if (e) return fail('No se pudo crear el show')
@@ -73,7 +73,7 @@ export async function eliminarShow(id: string): Promise<ActionResult> {
   const { data: s } = await ctx.supabase.from('shows').select('imagen_path').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()
   const { error: e } = await ctx.supabase.from('shows').delete().eq('id', id).eq('negocio_id', ctx.negocio.id)
   if (e) return fail('No se pudo eliminar el show')
-  await borrarImagenBucket(s?.imagen_path)
+  await borrarImagenBucket(s?.imagen_path, ctx.negocio.id)
   refrescar(ctx.negocio.slug)
   return { ok: true }
 }
@@ -91,6 +91,6 @@ export async function descartarImagenShow(path: string): Promise<ActionResult> {
   const { ctx, error } = await permiso(); if (error) return fail(error)
   if (!imagenDelNegocio(path, ctx.negocio.id)) return fail('Imagen no válida')
   const { count } = await ctx.supabase.from('shows').select('id', { count: 'exact', head: true }).eq('imagen_path', path).eq('negocio_id', ctx.negocio.id)
-  if (!count) await borrarImagenBucket(path)
+  if (!count) await borrarImagenBucket(path, ctx.negocio.id)
   return { ok: true }
 }

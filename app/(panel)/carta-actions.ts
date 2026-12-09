@@ -134,7 +134,7 @@ export async function guardarProducto(_prev: ActionResult | null, fd: FormData):
     if (!previo) return fail('Producto no encontrado')
     const { error: e } = await ctx.supabase.from('carta_productos').update(datos).eq('id', id).eq('negocio_id', ctx.negocio.id)
     if (e) return fail('No se pudo guardar el producto')
-    if (previo.imagen_path && previo.imagen_path !== imagen) await borrarImagenBucket(previo.imagen_path)
+    if (previo.imagen_path && previo.imagen_path !== imagen) await borrarImagenBucket(previo.imagen_path, ctx.negocio.id)
   } else {
     const { data: ult } = await ctx.supabase.from('carta_productos').select('orden').eq('categoria_id', categoria).eq('negocio_id', ctx.negocio.id).order('orden', { ascending: false }).limit(1)
     const { error: e } = await ctx.supabase.from('carta_productos').insert({ ...datos, negocio_id: ctx.negocio.id, orden: (ult?.[0]?.orden ?? -1) + 1 })
@@ -150,7 +150,7 @@ export async function eliminarProducto(id: string): Promise<ActionResult> {
   const { data: p } = await ctx.supabase.from('carta_productos').select('imagen_path').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()
   const { error: e } = await ctx.supabase.from('carta_productos').delete().eq('id', id).eq('negocio_id', ctx.negocio.id)
   if (e) return fail('No se pudo borrar el producto (para borrar hace falta ser dueño o administrador)')
-  await borrarImagenBucket(p?.imagen_path)
+  await borrarImagenBucket(p?.imagen_path, ctx.negocio.id)
   refrescar(ctx.negocio.slug)
   return { ok: true }
 }
@@ -196,7 +196,7 @@ export async function descartarImagen(path: string): Promise<ActionResult> {
   const { ctx, error } = await permiso(); if (error) return fail(error)
   if (!imagenDelNegocio(path, ctx.negocio.id)) return fail('Foto no válida')
   const { count } = await ctx.supabase.from('carta_productos').select('id', { count: 'exact', head: true }).eq('imagen_path', path).eq('negocio_id', ctx.negocio.id)
-  if (!count) await borrarImagenBucket(path)
+  if (!count) await borrarImagenBucket(path, ctx.negocio.id)
   return { ok: true }
 }
 
