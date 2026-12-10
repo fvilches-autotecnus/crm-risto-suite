@@ -17,9 +17,9 @@ const ETIQUETAS: Record<Pantalla, string> = { whatsapp: 'WhatsApp', reservas: 'S
 const IZQUIERDA: Pantalla[] = ['whatsapp', 'reservas', 'pedidos']
 
 /** Marco de celular. En un celular de verdad (pantalla chica) se muestra sin marco y a pantalla completa. */
-function Telefono({ children }: { children: React.ReactNode }) {
+function Telefono({ children, alto }: { children: React.ReactNode; alto?: number | null }) {
   return (
-    <div className="relative mx-auto h-[calc(100dvh-9.5rem)] w-full min-w-0 max-w-[430px] overflow-hidden bg-black sm:aspect-[390/844] sm:h-[max(740px,min(844px,calc(100dvh-9.5rem)))] sm:w-auto sm:max-w-none sm:rounded-[46px] sm:border-[10px] sm:border-[#1c1f14] sm:shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
+    <div style={alto ? { height: alto } : undefined} className="relative mx-auto h-[calc(100dvh-9.5rem)] w-full min-w-0 max-w-[430px] overflow-hidden bg-black sm:aspect-[390/844] sm:h-[max(740px,min(844px,calc(100dvh-9.5rem)))] sm:w-auto sm:max-w-none sm:rounded-[46px] sm:border-[10px] sm:border-[#1c1f14] sm:shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
       <div className="pointer-events-none absolute left-1/2 top-2 z-20 hidden h-5 w-24 -translate-x-1/2 rounded-full bg-black sm:block" aria-hidden />
       <div className="h-full w-full overflow-hidden bg-black sm:rounded-[34px] sm:pt-7">{children}</div>
     </div>
@@ -46,17 +46,18 @@ function Escalado({ w, h, children }: { w: number; h: number; children: React.Re
   )
 }
 
-function Ipad({ children }: { children: React.ReactNode }) {
+/** `alto` = altura total del aparato en píxeles (para que todos los marcos de la pantalla midan lo mismo); el ancho sale de la proporción de la pantalla. */
+function Ipad({ children, alto }: { children: React.ReactNode; alto?: number | null }) {
   return (
-    <div className="mx-auto w-[min(100%,820px)] rounded-[30px] border-[12px] border-[#1c1f14] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
+    <div style={alto ? { width: Math.round((alto - 24) * MEDIDAS.ipad.w / MEDIDAS.ipad.h + 24), maxWidth: '100%' } : undefined} className={'mx-auto rounded-[30px] border-[12px] border-[#1c1f14] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)] ' + (alto ? '' : 'w-[min(100%,820px)]')}>
       <div className="overflow-hidden rounded-[16px]"><Escalado w={MEDIDAS.ipad.w} h={MEDIDAS.ipad.h}>{children}</Escalado></div>
     </div>
   )
 }
 
-function Monitor({ children }: { children: React.ReactNode }) {
+function Monitor({ children, alto }: { children: React.ReactNode; alto?: number | null }) {
   return (
-    <div className="mx-auto w-[min(100%,1000px)]">
+    <div style={alto ? { width: Math.round((alto - 56) * MEDIDAS.pc.w / MEDIDAS.pc.h + 20), maxWidth: '100%' } : undefined} className={'mx-auto ' + (alto ? '' : 'w-[min(100%,1000px)]')}>
       <div className="rounded-[14px] border-[10px] border-b-[18px] border-[#1c1f14] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
         <div className="overflow-hidden rounded-[4px]"><Escalado w={MEDIDAS.pc.w} h={MEDIDAS.pc.h}>{children}</Escalado></div>
       </div>
@@ -120,6 +121,24 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
   const [confirmar, setConfirmar] = useState(false)
   const [ocupado, empezar] = useTransition()
   const crm = useRef<HTMLIFrameElement>(null)
+  // Con dos pantallas, el celular y el iPad/PC miden lo mismo de alto (y quedan alineados): el alto sale de lo que entra a lo alto de la ventana y de lo ancho de la fila
+  const fila = useRef<HTMLDivElement>(null)
+  const [alto, setAlto] = useState<number | null>(null)
+  useEffect(() => {
+    const el = fila.current
+    if (!dos || !hay || !el) { setAlto(null); return }
+    const medir = () => {
+      if (window.innerWidth < 640) { setAlto(null); return }
+      const hueco = el.clientWidth - 64   // lo que queda sin la separación entre los dos aparatos
+      const ancho = disp === 'ipad' ? (hueco - 2.7) / 1.795 : disp === 'pc' ? (hueco + 58.9) / 2.062 : Infinity   // alto con el que entran uno al lado del otro: celular + aparato
+      setAlto(Math.round(Math.max(520, Math.min(844, window.innerHeight - 200, ancho))))
+    }
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    window.addEventListener('resize', medir)
+    return () => { ro.disconnect(); window.removeEventListener('resize', medir) }
+  }, [dos, hay, disp])
   const [rutaSitio, setRutaSitio] = useState(`/reservar/${slug}`)   // lo que muestra el celular del sitio de reservas (el sitio, o «Tu reserva» desde un link del chat)
   const [rutaCarta, setRutaCarta] = useState(`/carta/${slug}`)   // lo que muestra el celular de la carta
   const [sinLeer, setSinLeer] = useState(false)   // llegó un aviso al chat mientras se miraba otra pantalla
@@ -310,17 +329,17 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
           <button onClick={reiniciar} disabled={ocupado} className="btn btn-primary mx-auto">{ocupado ? 'Preparando…' : 'Preparar la demo'}</button>
         </div>
       ) : dos ? (
-        <div className={'mx-auto flex flex-wrap items-start justify-center gap-x-12 gap-y-8 ' + (disp === 'celular' ? 'max-w-[1100px]' : 'max-w-[1500px]')}>
+        <div ref={fila} className={'mx-auto flex flex-wrap items-end justify-center gap-x-12 gap-y-8 ' + (disp === 'celular' ? 'max-w-[1100px]' : 'max-w-[1500px]')}>
           <div className="space-y-3">
             <Pestanas valor={izq} opciones={IZQUIERDA} etiqueta={(p) => ETIQUETAS[p] + (p === 'whatsapp' && sinLeer ? ' •' : '')} onCambio={(p) => ir(p, 'izq')} />
-            <Telefono>{whatsapp}{sitio}{carta}</Telefono>
+            <Telefono alto={alto}>{whatsapp}{sitio}{carta}</Telefono>
           </div>
           <div className={'space-y-3 ' + (disp === 'celular' ? '' : 'min-w-0 flex-1 basis-[460px]')}>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
               <Pestanas valor={disp} opciones={['celular', 'ipad', 'pc'] as Dispositivo[]} etiqueta={(d) => DISPOSITIVOS[d]} onCambio={cambiarDisp} />
             </div>
             {chipsCrm}
-            {disp === 'celular' ? <Telefono>{panel}</Telefono> : disp === 'ipad' ? <Ipad>{panel}</Ipad> : <Monitor>{panel}</Monitor>}
+            {disp === 'celular' ? <Telefono alto={alto}>{panel}</Telefono> : disp === 'ipad' ? <Ipad alto={alto}>{panel}</Ipad> : <Monitor alto={alto}>{panel}</Monitor>}
           </div>
         </div>
       ) : (
