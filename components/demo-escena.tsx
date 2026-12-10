@@ -19,7 +19,7 @@ const IZQUIERDA: Pantalla[] = ['whatsapp', 'reservas', 'pedidos']
 /** Marco de celular. En un celular de verdad (pantalla chica) se muestra sin marco y a pantalla completa. */
 function Telefono({ children, alto }: { children: React.ReactNode; alto?: number | null }) {
   return (
-    <div style={alto ? { height: alto } : undefined} className="relative mx-auto h-[calc(100dvh-9.5rem)] w-full min-w-0 max-w-[430px] overflow-hidden bg-black sm:aspect-[430/844] sm:h-[max(740px,min(844px,calc(100dvh-9.5rem)))] sm:w-auto sm:max-w-none sm:rounded-[46px] sm:border-[10px] sm:border-[#1c1f14] sm:shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
+    <div style={alto ? { height: alto } : undefined} className="relative mx-auto h-[calc(100dvh-9.5rem)] w-full min-w-0 max-w-[470px] overflow-hidden bg-black sm:aspect-[470/844] sm:h-[max(740px,min(844px,calc(100dvh-9.5rem)))] sm:w-auto sm:max-w-none sm:rounded-[46px] sm:border-[10px] sm:border-[#1c1f14] sm:shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
       <div className="pointer-events-none absolute left-1/2 top-2 z-20 hidden h-5 w-24 -translate-x-1/2 rounded-full bg-black sm:block" aria-hidden />
       <div className="h-full w-full overflow-hidden bg-black sm:rounded-[34px] sm:pt-7">{children}</div>
     </div>
@@ -130,7 +130,7 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
     const medir = () => {
       if (window.innerWidth < 640) { setAlto(null); return }
       const hueco = el.clientWidth - 64   // lo que queda sin la separación entre los dos aparatos
-      const ancho = disp === 'ipad' ? (hueco - 1.8) / 1.843 : disp === 'pc' ? (hueco + 59.8) / 2.11 : Infinity   // alto con el que entran uno al lado del otro: celular + aparato
+      const ancho = disp === 'ipad' ? (hueco - 0.9) / 1.89 : disp === 'pc' ? (hueco + 60.7) / 2.157 : Infinity   // alto con el que entran uno al lado del otro: celular + aparato
       setAlto(Math.round(Math.max(520, Math.min(844, window.innerHeight - 200, ancho))))
     }
     medir()
@@ -356,7 +356,7 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
           </div>
         </div>
       ) : (
-        <div className="mx-auto max-w-[430px] space-y-3">
+        <div className="mx-auto max-w-[470px] space-y-3">
           <Pestanas valor={uno} opciones={['whatsapp', 'reservas', 'pedidos', 'crm'] as Pantalla[]} etiqueta={(p) => ETIQUETAS[p] + (p === 'whatsapp' && sinLeer ? ' •' : '')} onCambio={(p) => ir(p, 'uno')} />
           {uno === 'crm' && chipsCrm}
           <Telefono>{whatsapp}{sitio}{carta}{panel}</Telefono>
