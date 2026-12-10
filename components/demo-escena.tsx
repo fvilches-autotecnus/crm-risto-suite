@@ -2,11 +2,16 @@
 
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
-import { LogOut, MonitorSmartphone, RefreshCw, RotateCcw, Smartphone, Tablet } from 'lucide-react'
+import { ImagePlus, LogOut, MonitorSmartphone, RefreshCw, RotateCcw, Smartphone, Tablet, UserRound } from 'lucide-react'
 import DemoWhatsapp from '@/components/demo-whatsapp'
-import { reiniciarDemo } from '@/app/demo/actions'
+import DemoPaleta, { variablesPaleta, type PaletaCrm } from '@/components/demo-paleta'
+import { configurarDemo, reiniciarDemo, subirImagenDemo } from '@/app/demo/actions'
 import { PANTALLAS_DEMO } from '@/lib/demo'
 
+type Dispositivo = 'celular' | 'ipad' | 'pc'
+const DISPOSITIVOS: Record<Dispositivo, string> = { celular: 'Celular', ipad: 'iPad', pc: 'PC' }
+/** Tamaño real con el que se dibuja el CRM en cada aparato (después se achica al marco). */
+const MEDIDAS = { ipad: { w: 1024, h: 768 }, pc: { w: 1440, h: 900 } } as const
 type Pantalla = 'whatsapp' | 'reservas' | 'pedidos' | 'crm'
 const ETIQUETAS: Record<Pantalla, string> = { whatsapp: 'WhatsApp', reservas: 'Sitio de reservas', pedidos: 'Carta y pedidos', crm: 'CRM' }
 const IZQUIERDA: Pantalla[] = ['whatsapp', 'reservas', 'pedidos']
@@ -20,6 +25,63 @@ function Telefono({ children }: { children: React.ReactNode }) {
     </div>
   )
 }
+
+/** Dibuja el contenido con su tamaño real y lo achica para que entre en el ancho del marco (así el CRM se ve como en una tablet o una pantalla de escritorio). */
+function Escalado({ w, h, children }: { w: number; h: number; children: React.ReactNode }) {
+  const caja = useRef<HTMLDivElement>(null)
+  const [k, setK] = useState(0.6)
+  useEffect(() => {
+    const el = caja.current
+    if (!el) return
+    const medir = () => setK(el.clientWidth / w)
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [w])
+  return (
+    <div ref={caja} className="relative w-full overflow-hidden bg-black" style={{ aspectRatio: `${w} / ${h}` }}>
+      <div style={{ width: w, height: h, transform: `scale(${k})`, transformOrigin: 'top left' }}>{children}</div>
+    </div>
+  )
+}
+
+function Ipad({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mx-auto w-[min(100%,820px)] rounded-[30px] border-[12px] border-[#1c1f14] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
+      <div className="overflow-hidden rounded-[16px]"><Escalado w={MEDIDAS.ipad.w} h={MEDIDAS.ipad.h}>{children}</Escalado></div>
+    </div>
+  )
+}
+
+function Monitor({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mx-auto w-[min(100%,1000px)]">
+      <div className="rounded-[14px] border-[10px] border-b-[18px] border-[#1c1f14] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(200,230,43,.18)]">
+        <div className="overflow-hidden rounded-[4px]"><Escalado w={MEDIDAS.pc.w} h={MEDIDAS.pc.h}>{children}</Escalado></div>
+      </div>
+      <div className="mx-auto h-5 w-24 bg-gradient-to-b from-[#2a2e1f] to-[#14170d]" aria-hidden />
+      <div className="mx-auto h-2 w-56 rounded-b-xl bg-[#1c1f14]" aria-hidden />
+    </div>
+  )
+}
+
+/** Achica una imagen en el navegador (lado mayor `max`; con `cuadrada` la recorta al centro) y devuelve el archivo para subir o una dirección de datos para guardar. */
+async function achicar(archivo: File, max: number, cuadrada: boolean): Promise<Blob> {
+  const bmp = await createImageBitmap(archivo)
+  const lado = cuadrada ? Math.min(bmp.width, bmp.height) : 0
+  const k = cuadrada ? Math.min(1, max / lado) : Math.min(1, max / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round((cuadrada ? lado : bmp.width) * k); c.height = Math.round((cuadrada ? lado : bmp.height) * k)
+  const g = c.getContext('2d')!
+  if (cuadrada) g.drawImage(bmp, (bmp.width - lado) / 2, (bmp.height - lado) / 2, lado, lado, 0, 0, c.width, c.height)
+  else g.drawImage(bmp, 0, 0, c.width, c.height)
+  const png = archivo.type === 'image/png' && !cuadrada
+  return await new Promise<Blob>((ok, mal) => c.toBlob((b) => (b ? ok(b) : mal(new Error('imagen'))), png ? 'image/png' : 'image/jpeg', 0.88))
+}
+const aDatos = (b: Blob) => new Promise<string>((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => mal(r.error); r.readAsDataURL(b) })
+const guardado = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const guardar = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* sin almacenamiento: queda solo en esta pantalla */ } }
 
 function Pestanas<T extends string>({ valor, opciones, onCambio, etiqueta }: { valor: T; opciones: T[]; onCambio: (v: T) => void; etiqueta: (v: T) => string }) {
   return (
@@ -38,11 +100,16 @@ function Pestanas<T extends string>({ valor, opciones, onCambio, etiqueta }: { v
  * Pantalla de la demo: celulares con el chat de WhatsApp, el sitio de reservas, la carta y el CRM (todo sobre un negocio ficticio).
  * En una pantalla ancha muestra dos celulares lado a lado; en un celular, uno solo con pestañas.
  */
-export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo Resto', origenes }: { existe: boolean; slug: string; nombre?: string; origenes: { id: string; nombre: string }[] }) {
+export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo Resto', origenes, mesasInicial = false, imagenInicial = null }: { existe: boolean; slug: string; nombre?: string; origenes: { id: string; nombre: string }[]; mesasInicial?: boolean; imagenInicial?: string | null }) {
   const [hay, setHay] = useState(existe)
   const [nombre, setNombre] = useState(nombreInicial)   // cómo se llama el negocio de la demo (el real elegido, con « (demo)», o «Demo Resto»)
   const [origen, setOrigen] = useState('')   // negocio real del que se copia el aspecto; vacío = restaurante inventado
   const [dos, setDos] = useState(true)
+  const [disp, setDisp] = useState<Dispositivo>('celular')   // aparato donde se muestra el CRM (la segunda pantalla)
+  const [mesas, setMesas] = useState(mesasInicial)   // el sitio de reservas deja elegir mesa en el plano
+  const [imagen, setImagen] = useState<string | null>(imagenInicial)   // imagen del sitio de reservas (y de la tarjeta de «reserva confirmada»)
+  const [foto, setFoto] = useState<string | null>(null)   // foto de perfil del WhatsApp del local (solo se guarda en este navegador)
+  const [paleta, setPaleta] = useState<PaletaCrm | null>(null)
   const [izq, setIzq] = useState<Pantalla>('whatsapp')
   const [uno, setUno] = useState<Pantalla>('whatsapp')
   const [ruta, setRuta] = useState('/reservas')
@@ -60,6 +127,11 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
   const [desdeSitio, setDesdeSitio] = useState<{ id: number; texto: string; que: 'reserva' | 'pedido' } | null>(null)   // el mensaje de WhatsApp con el que el cliente termina la reserva en el sitio
 
   useEffect(() => { if (window.innerWidth < 900) setDos(false) }, [])
+  useEffect(() => {
+    setFoto(guardado('rs-demo-foto'))
+    const d = guardado('rs-demo-disp'); if (d === 'ipad' || d === 'pc') setDisp(d)
+    try { const p = JSON.parse(guardado('rs-demo-paleta') ?? 'null'); if (p && typeof p === 'object') setPaleta({ fondo: typeof p.fondo === 'string' ? p.fondo : null, acento: typeof p.acento === 'string' ? p.acento : null }) } catch { /* sin paleta guardada */ }
+  }, [])
   // El «Último paso» del sitio (dentro del celular) no abre WhatsApp: le pasa el mensaje a este chat, que lo muestra y responde.
   useEffect(() => {
     const alRecibir = (e: MessageEvent) => {
@@ -95,17 +167,58 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
   const refrescarCrm = useCallback(() => { try { crm.current?.contentWindow?.location.reload() } catch { setVersion((v) => v + 1) } }, [])
 
   /** Algo se creó desde WhatsApp: el CRM muestra la pantalla donde se ve (todas las reservas, o los pedidos). */
-  const alCrear = useCallback((que: 'reserva' | 'pedido') => {
-    const destino = que === 'reserva' ? '/reservas?rango=todas' : '/pedidos'
+  const alCrear = useCallback((que: 'reserva' | 'pedido' | 'consulta') => {
+    const destino = que === 'reserva' ? '/reservas?rango=todas' : que === 'pedido' ? '/pedidos' : '/consultas'
     setVisitadas((v) => new Set(v).add('crm'))
     if (destino === ruta) refrescarCrm(); else setRuta(destino)
   }, [ruta, refrescarCrm])
+
+  // Colores del CRM de la demo: se ponen como variables CSS en el documento del CRM (mismo origen) y se vuelven a poner cada vez que el CRM se carga de nuevo.
+  const varsPuestas = useRef<string[]>([])
+  const paletaRef = useRef(paleta)
+  const pintarCrm = useCallback(() => {
+    const el = crm.current?.contentDocument?.documentElement
+    if (!el) return
+    varsPuestas.current.forEach((k) => el.style.removeProperty(k))
+    const v = variablesPaleta(paletaRef.current)
+    varsPuestas.current = v ? Object.keys(v) : []
+    if (v) for (const [k, val] of Object.entries(v)) el.style.setProperty(k, val)
+  }, [])
+  useEffect(() => { paletaRef.current = paleta; pintarCrm() }, [paleta, pintarCrm])
+  const cambiarPaleta = (p: PaletaCrm | null) => { setPaleta(p); guardar('rs-demo-paleta', p ? JSON.stringify(p) : null) }
+  const cambiarDisp = (d: Dispositivo) => { setDisp(d); guardar('rs-demo-disp', d); setVisitadas((v) => new Set(v).add('crm')) }
+
+  /** Reservar eligiendo mesa: enciende el módulo Salón con un plano de ejemplo y el sitio de reservas muestra el plano. */
+  function alternarMesas() {
+    empezar(async () => {
+      const r = await configurarDemo({ mesas: !mesas })
+      if (!r.ok) { setAviso(r.error ?? 'No se pudo cambiar.'); return }
+      setMesas((m) => !m); setVersionSitio((v) => v + 1); setVersion((v) => v + 1)
+      setAviso(!mesas ? 'Ahora el sitio de reservas deja elegir mesa en el plano (y el CRM tiene la pantalla Salón).' : 'El sitio de reservas vuelve a asignar la mesa en el local.')
+    })
+  }
+  async function elegirFoto(f: File | undefined) {
+    if (!f) return
+    try { const d = await aDatos(await achicar(f, 160, true)); setFoto(d); guardar('rs-demo-foto', d) } catch { setAviso('No se pudo leer esa imagen.') }
+  }
+  function elegirImagen(f: File | undefined) {
+    if (!f) return
+    empezar(async () => {
+      try {
+        const fd = new FormData(); fd.set('archivo', new File([await achicar(f, 640, false)], 'imagen', { type: f.type === 'image/png' ? 'image/png' : 'image/jpeg' }))
+        const r = await subirImagenDemo(fd)
+        if (!r.ok) { setAviso(r.error); return }
+        setImagen(r.url); setVersionSitio((v) => v + 1); setAviso('Imagen cargada: se ve en el sitio de reservas y en la tarjeta de «reserva confirmada» del chat.')
+      } catch { setAviso('No se pudo leer esa imagen.') }
+    })
+  }
 
   function reiniciar() {
     setConfirmar(false); setAviso(null)
     empezar(async () => {
       const r = await reiniciarDemo(origen || null)
       if (!r.ok) { setAviso(r.error); return }
+      if (mesas || imagen) await configurarDemo({ ...(mesas ? { mesas: true } : {}), ...(imagen ? { imagenUrl: imagen } : {}) })   // lo elegido para la demo se vuelve a aplicar
       setHay(true); setNombre(r.datos.nombre); setVersion((v) => v + 1)
       setAviso(`Demo lista: ${r.datos.reservas} reservas y ${r.datos.pedidos} pedidos de ejemplo${origen ? `, con el aspecto de ${origenes.find((o) => o.id === origen)?.nombre ?? 'ese negocio'}` : ''}.`)
     })
@@ -118,10 +231,10 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
   }
   const marco = (clave: Pantalla, titulo: string, url: string, ref?: React.Ref<HTMLIFrameElement>, extra = 0) => visitadas.has(clave) && (
     <div key={clave + version + '-' + extra} className={mostrar(clave) ? 'h-full' : 'hidden'}>
-      <iframe ref={ref} src={url} title={titulo} className="h-full w-full border-0 bg-white" />
+      <iframe ref={ref} src={url} title={titulo} onLoad={clave === 'crm' ? pintarCrm : undefined} className="h-full w-full border-0 bg-white" />
     </div>
   )
-  const whatsapp = <div key={'wa' + version} className={mostrar('whatsapp') ? 'h-full' : 'hidden'}><DemoWhatsapp nombre={nombre} alCrear={alCrear} alAbrirEnlace={abrirEnlace} alAviso={() => { if (!mostrar('whatsapp')) setSinLeer(true) }} desdeSitio={desdeSitio} /></div>
+  const whatsapp = <div key={'wa' + version} className={mostrar('whatsapp') ? 'h-full' : 'hidden'}><DemoWhatsapp nombre={nombre} foto={foto} imagenTarjeta={imagen} alCrear={alCrear} alAbrirEnlace={abrirEnlace} alAviso={() => { if (!mostrar('whatsapp')) setSinLeer(true) }} desdeSitio={desdeSitio} /></div>
   const sitio = marco('reservas', 'Sitio de reservas', src.reservas, undefined, versionSitio)
   const carta = marco('pedidos', 'Carta y pedidos', src.pedidos, undefined, versionCarta)
   const panel = marco('crm', 'CRM', src.crm, crm)
@@ -164,6 +277,22 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
           <a href="/demo/salir" className="btn btn-sm h-8 px-3"><LogOut size={14} />Salir de la demo</a>
         </div>
       </header>
+      {hay && (
+        <div className="mx-auto mb-4 flex max-w-[1100px] flex-wrap items-center justify-center gap-2" aria-label="Personalizar la demo">
+          <button type="button" role="switch" aria-checked={mesas} onClick={alternarMesas} disabled={ocupado} className={'btn btn-sm h-8 px-3 ' + (mesas ? 'border-rs-lime text-rs-lime' : '')} title="El sitio de reservas muestra el plano y el cliente elige su mesa">
+            <span className={'inline-block h-2 w-2 rounded-full ' + (mesas ? 'bg-rs-lime' : 'bg-rs-muted')} aria-hidden />Reservar eligiendo mesa
+          </button>
+          <label className="btn btn-sm h-8 cursor-pointer px-3" title="Foto de perfil del WhatsApp del local (se guarda en este navegador)">
+            <UserRound size={14} />{foto ? 'Cambiar foto de WhatsApp' : 'Foto de WhatsApp'}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void elegirFoto(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <label className={'btn btn-sm h-8 cursor-pointer px-3 ' + (ocupado ? 'pointer-events-none opacity-60' : '')} title="Imagen del sitio de reservas: también sale en la tarjeta de «reserva confirmada» del chat">
+            <ImagePlus size={14} />{imagen ? 'Cambiar imagen del sitio' : 'Imagen del sitio de reservas'}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { elegirImagen(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <DemoPaleta valor={paleta} onCambio={cambiarPaleta} />
+        </div>
+      )}
       {aviso && <p role="status" className="mx-auto mb-3 max-w-[1100px] rounded-rs border border-rs-border bg-rs-card px-3 py-2 text-center text-sm text-rs-muted">{aviso}</p>}
 
       {!hay ? (
@@ -174,14 +303,17 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
           <button onClick={reiniciar} disabled={ocupado} className="btn btn-primary mx-auto">{ocupado ? 'Preparando…' : 'Preparar la demo'}</button>
         </div>
       ) : dos ? (
-        <div className="mx-auto flex max-w-[1100px] flex-wrap items-start justify-center gap-x-12 gap-y-8">
+        <div className={'mx-auto flex flex-wrap items-start justify-center gap-x-12 gap-y-8 ' + (disp === 'celular' ? 'max-w-[1100px]' : 'max-w-[1500px]')}>
           <div className="space-y-3">
             <Pestanas valor={izq} opciones={IZQUIERDA} etiqueta={(p) => ETIQUETAS[p] + (p === 'whatsapp' && sinLeer ? ' •' : '')} onCambio={(p) => ir(p, 'izq')} />
             <Telefono>{whatsapp}{sitio}{carta}</Telefono>
           </div>
-          <div className="space-y-3">
+          <div className={'space-y-3 ' + (disp === 'celular' ? '' : 'min-w-0 flex-1 basis-[460px]')}>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+              <Pestanas valor={disp} opciones={['celular', 'ipad', 'pc'] as Dispositivo[]} etiqueta={(d) => DISPOSITIVOS[d]} onCambio={cambiarDisp} />
+            </div>
             {chipsCrm}
-            <Telefono>{panel}</Telefono>
+            {disp === 'celular' ? <Telefono>{panel}</Telefono> : disp === 'ipad' ? <Ipad>{panel}</Ipad> : <Monitor>{panel}</Monitor>}
           </div>
         </div>
       ) : (

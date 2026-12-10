@@ -7,6 +7,9 @@ import { dinero, type EstadoPedido } from '@/lib/pedidos'
 import { mensajeClientePedido } from '@/lib/notify-pedidos'
 import { fechaLarga } from '@/lib/fechas'
 import { SLUG_DEMO } from '@/lib/demo'
+import { subirImagenBucket } from '@/lib/imagenes-bucket'
+import { urlImagen } from '@/lib/carta'
+import { normalizarMarca } from '@/lib/marca'
 
 /** Lo que devuelve cada paso de la demo: datos para escribir en el chat, o un error en castellano. */
 export type ResultadoDemo = { ok: true; datos: Record<string, string> } | { ok: false; error: string }
@@ -68,6 +71,100 @@ export async function confirmarPedidoDeSitio(mensaje: string): Promise<{ ok: boo
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
+// Ajustes de la demo: elegir mesa en el sitio de reservas e imagen del sitio
+// ---------------------------------------------------------------------------------------------------------------------------------
+const RE_IMAGEN_DEMO = /^https:\/\/[^\s"'()<>\\]+\/storage\/v1\/object\/public\/carta\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i
+
+/** Un salón con su plano por sector del negocio de la demo: mesas de 2, 4 y 6 lugares para que el sitio de reservas pueda mostrar el plano. */
+async function sembrarPlano(negocioId: string) {
+  const admin = createAdminClient()
+  const { count } = await admin.from('mesas').select('id', { count: 'exact', head: true }).eq('negocio_id', negocioId)
+  if (count) return
+  await admin.from('salones').delete().eq('negocio_id', negocioId)   // salones sin mesas de un intento anterior
+  const { data: ubs } = await admin.from('ubicaciones').select('nombre').eq('negocio_id', negocioId).eq('activo', true).order('orden')
+  const sectores = ((ubs ?? []) as { nombre: string }[]).map((u) => u.nombre)
+  // [numero, capacidad, x, y, forma]
+  const plano: [string, number, number, number, 'cuadrada' | 'redonda'][] = [
+    ['1', 2, 2, 2, 'redonda'], ['2', 2, 6, 2, 'redonda'], ['3', 4, 10, 2, 'cuadrada'], ['4', 4, 15, 2, 'cuadrada'],
+    ['5', 4, 2, 7, 'cuadrada'], ['6', 6, 7, 7, 'cuadrada'], ['7', 6, 13, 7, 'cuadrada'], ['8', 2, 2, 11, 'redonda'],
+  ]
+  for (const [i, nombre] of sectores.entries()) {
+    const { data: sal } = await admin.from('salones').insert({ negocio_id: negocioId, nombre, ubicacion: nombre, orden: i + 1, ancho: 20, alto: 14 }).select('id').single()
+    if (!sal) continue
+    const { error } = await admin.from('mesas').insert([
+      ...plano.map(([numero, capacidad, x, y, forma]) => ({ negocio_id: negocioId, salon_id: sal.id, tipo: 'mesa', numero, capacidad, capacidad_min: 1, x, y, w: capacidad > 4 ? 4 : 2, h: 2, forma })),
+      { negocio_id: negocioId, salon_id: sal.id, tipo: 'deco', numero: 'Entrada', capacidad: null, capacidad_min: 1, x: 16, y: 11, w: 3, h: 2, forma: 'cuadrada' },   // mismas columnas que las mesas: el alta en bloque las exige
+    ])
+    if (error) await admin.from('salones').delete().eq('id', sal.id)   // sin mesas el plano no sirve: no se deja a medias
+  }
+}
+
+/**
+ * Ajustes del negocio de la demo que no vienen de la siembra: reservar eligiendo mesa en el plano (enciende el módulo Salón y arma un plano si no hay)
+ * y la imagen del sitio de reservas (logo/portada). Se vuelven a aplicar después de reiniciar los datos.
+ */
+export async function configurarDemo(d: { mesas?: boolean; imagenUrl?: string | null }): Promise<{ ok: boolean; error?: string }> {
+  const x = await negocioDemo()
+  if (!x) return { ok: false, error: 'No hay negocio de demostración.' }
+  const admin = createAdminClient()
+  if (typeof d.mesas === 'boolean') {
+    if (d.mesas) await sembrarPlano(x.demo.id)
+    const { data: neg } = await admin.from('negocios').select('modulos').eq('id', x.demo.id).single()
+    await admin.from('negocios').update({ modulos: { ...((neg?.modulos as Record<string, unknown> | null) ?? {}), mesas: d.mesas } }).eq('id', x.demo.id)
+    const { error } = await admin.from('reservas_web_config').update({ elegir_mesa: d.mesas }).eq('negocio_id', x.demo.id)
+    if (error) return { ok: false, error: 'No se pudo cambiar la elección de mesa.' }
+  }
+  if (d.imagenUrl !== undefined) {
+    if (d.imagenUrl !== null && !RE_IMAGEN_DEMO.test(d.imagenUrl)) return { ok: false, error: 'La imagen no es válida.' }
+    const { data: cfg } = await admin.from('reservas_web_config').select('marca').eq('negocio_id', x.demo.id).maybeSingle()
+    await admin.from('reservas_web_config').update({ marca: { ...normalizarMarca(cfg?.marca), logo_url: d.imagenUrl } }).eq('negocio_id', x.demo.id)
+    await admin.from('negocios').update({ logo_url: d.imagenUrl }).eq('id', x.demo.id)
+  }
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}
+
+/** Sube la imagen del sitio de reservas (ya achicada por el navegador) y la deja como logo del negocio de la demo. */
+export async function subirImagenDemo(fd: FormData): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const x = await negocioDemo()
+  if (!x) return { ok: false, error: 'No hay negocio de demostración.' }
+  const r = await subirImagenBucket(x.demo.id, fd.get('archivo'), 'imagen')
+  if (!r.ok) return r
+  const url = urlImagen(r.path)!
+  const c = await configurarDemo({ imagenUrl: url })
+  return c.ok ? { ok: true, url } : { ok: false, error: c.error ?? 'No se pudo guardar la imagen.' }
+}
+
+export interface InfoLocal { turnos: { nombre: string; desde: string; hasta: string }[]; ubicaciones: string[] }
+
+/** Lo que el bot contesta en «Horarios y ubicación»: los turnos de reserva y los sectores del negocio de la demo. */
+export async function infoDeChat(): Promise<InfoLocal> {
+  const x = await negocioDemo()
+  if (!x) return { turnos: [], ubicaciones: [] }
+  const admin = createAdminClient()
+  const [{ data: cfg }, { data: ubs }] = await Promise.all([
+    admin.from('reservas_web_config').select('turnos, horarios').eq('negocio_id', x.demo.id).maybeSingle(),
+    admin.from('ubicaciones').select('nombre').eq('negocio_id', x.demo.id).eq('activo', true).order('orden'),
+  ])
+  const hh = (h: unknown) => String(h).slice(0, 5)
+  const turnos = (Array.isArray(cfg?.turnos) ? (cfg.turnos as { nombre?: string; horas?: string[] }[]) : [])
+    .filter((t) => Array.isArray(t.horas) && t.horas.length > 0)
+    .map((t) => ({ nombre: (t.nombre ?? 'Turno').toString().toLowerCase().replace(/^./, (c) => c.toUpperCase()), desde: hh(t.horas![0]), hasta: hh(t.horas![t.horas!.length - 1]) }))
+  if (turnos.length === 0 && Array.isArray(cfg?.horarios) && cfg.horarios.length > 0) turnos.push({ nombre: 'Reservas', desde: hh(cfg.horarios[0]), hasta: hh(cfg.horarios[cfg.horarios.length - 1]) })
+  return { turnos: turnos.slice(0, 4), ubicaciones: ((ubs ?? []) as { nombre: string }[]).map((u) => u.nombre) }
+}
+
+/** La consulta del chat llega a «Consultas y reclamos» del CRM de la demo, como la guarda el bot real. */
+export async function consultaDeChat(mensaje: string): Promise<{ ok: boolean; id: string | null }> {
+  const x = await negocioDemo()
+  if (!x) return { ok: false, id: null }
+  const { data, error } = await createAdminClient().from('consultas_reclamos').insert({ negocio_id: x.demo.id, telefono: '5491155559001', nombre: 'Carla', tipo: 'consulta', mensaje: String(mensaje).slice(0, 500) || 'Consulta', estado: 'pendiente' }).select('id').single()
+  if (error || !data) return { ok: false, id: null }
+  revalidatePath('/consultas')
+  return { ok: true, id: data.id as string }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
 // Avisos al cliente cuando cambia el estado (lo que en un local real mandan el CRM y el bot por WhatsApp)
 // ---------------------------------------------------------------------------------------------------------------------------------
 export interface AvisoEstado { estado: string; texto: string | null }
@@ -95,14 +192,18 @@ Si querés, podés hacer una nueva reserva desde nuestro link cuando quieras.`
  * El estado actual de la reserva y del pedido que se están mirando en el chat y, si cambió a un estado que avisa, el texto que recibiría el cliente.
  * Las reservas usan un texto genérico; los pedidos, el mismo mensaje al cliente que arma el CRM en los locales reales.
  */
-export async function avisosDeEstado(seguir: { reserva?: number | null; pedido?: number | null }): Promise<{ reserva?: AvisoEstado; pedido?: AvisoEstado }> {
+export async function avisosDeEstado(seguir: { reserva?: number | null; pedido?: number | null; consulta?: string | null }): Promise<{ reserva?: AvisoEstado; pedido?: AvisoEstado; consulta?: AvisoEstado }> {
   const x = await negocioDemo()
   if (!x) return {}
   const admin = createAdminClient()
-  const salida: { reserva?: AvisoEstado; pedido?: AvisoEstado } = {}
+  const salida: { reserva?: AvisoEstado; pedido?: AvisoEstado; consulta?: AvisoEstado } = {}
   if (seguir.reserva) {
     const { data: r } = await admin.from('reservas').select('numero, estado, cliente_nombre, fecha, hora, cantidad_personas, ubicacion, motivo_cancelacion').eq('negocio_id', x.demo.id).eq('numero', seguir.reserva).is('eliminado_en', null).maybeSingle()
     if (r) salida.reserva = { estado: r.estado as string, texto: textoReserva(r as Parameters<typeof textoReserva>[0]) }
+  }
+  if (seguir.consulta && /^[0-9a-f-]{36}$/i.test(seguir.consulta)) {
+    const { data: c } = await admin.from('consultas_reclamos').select('estado, resolucion').eq('negocio_id', x.demo.id).eq('id', seguir.consulta).maybeSingle()
+    if (c) salida.consulta = { estado: c.estado as string, texto: c.estado === 'resuelta' && c.resolucion ? `💬 *Respuesta del equipo*\n\n${c.resolucion}` : null }
   }
   if (seguir.pedido) {
     const { data: p } = await admin.from('pedidos').select('id, numero, nombre, telefono, estado, tipo, entrega_nombre, subtotal, envio, total, medio_pago, medio_pago_nombre, direccion, mesa, observaciones, motivo_cancelacion, origen').eq('negocio_id', x.demo.id).eq('numero', seguir.pedido).maybeSingle()

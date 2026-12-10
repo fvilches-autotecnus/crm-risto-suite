@@ -2,17 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, CheckCheck, Mic, Phone, Send, Video } from 'lucide-react'
-import { avisosDeEstado, confirmarPedidoDeSitio, confirmarReservaDeSitio } from '@/app/demo/actions'
+import { avisosDeEstado, confirmarPedidoDeSitio, confirmarReservaDeSitio, consultaDeChat, infoDeChat, type InfoLocal } from '@/app/demo/actions'
 
 /** Un mensaje del guion. «cli» lo escribe el cliente (lo manda quien presenta con un toque); «bot» responde solo. */
 interface Paso {
   de: 'cli' | 'bot'
   texto: string
+  /** Al llegar este mensaje se guarda de verdad la consulta del cliente (el mensaje anterior) en el CRM de la demo. */
+  efecto?: 'consulta'
   /** Después de este mensaje el chat espera a que el cliente termine en el sitio y «mande» el mensaje de WhatsApp. */
   espera?: 'sitio'
 }
 
-const menu = (nombre: string) => `¡Hola! 👋 Bienvenido/a a *${nombre}*. Soy el asistente virtual. ¿En qué te puedo ayudar?\n\n1️⃣ Reservar una mesa\n2️⃣ Ver la carta\n3️⃣ Hacer un pedido\n4️⃣ Consultas o reclamos\n\nRespondé con el número de la opción.`
+const menu = (nombre: string) => `¡Hola! 👋 Bienvenido/a a *${nombre}*. Soy el asistente virtual. ¿En qué te puedo ayudar?\n\n1️⃣ Reservar una mesa\n2️⃣ Ver la carta\n3️⃣ Hacer un pedido\n4️⃣ Horarios y ubicación\n5️⃣ Consultas o reclamos\n\nRespondé con el número de la opción.`
 
 /** Como en un local real: el bot no toma los datos por chat, manda el link del sitio de reservas y la reserva se confirma con el mensaje que el cliente envía al final. */
 const pasosReserva = (nombre: string): Paso[] => [
@@ -30,13 +32,42 @@ const pasosPedido = (nombre: string): Paso[] => [
   { de: 'bot', texto: '¡Perfecto! 😋 Armá tu pedido en nuestra carta, elegí si lo retirás o te lo enviamos, y al final tocá *Confirmar por WhatsApp*:\n\nhttps://crm.ristosuite.app/carta/demo', espera: 'sitio' },
 ]
 
+/** «Ver la carta»: el bot manda el link y el cliente la mira (se abre en el celular de la carta). */
+const pasosCarta = (nombre: string): Paso[] => [
+  { de: 'cli', texto: 'Hola' },
+  { de: 'bot', texto: menu(nombre) },
+  { de: 'cli', texto: '2' },
+  { de: 'bot', texto: '¡Acá tenés nuestra carta! 😋 Mirala con calma y, si querés pedir, armá tu pedido desde ahí mismo:\n\nhttps://crm.ristosuite.app/carta/demo' },
+]
+
+/** «Horarios y ubicación»: respuesta fija del bot con los turnos y los sectores del local (lo que cada local carga en su configuración). */
+const pasosInfo = (nombre: string, info: InfoLocal): Paso[] => [
+  { de: 'cli', texto: 'Hola' },
+  { de: 'bot', texto: menu(nombre) },
+  { de: 'cli', texto: '4' },
+  { de: 'bot', texto: ['🕒 *Horarios de reserva*', ...(info.turnos.length ? info.turnos.map((t) => `• ${t.nombre}: de ${t.desde} a ${t.hasta} hs`) : ['• Todos los días']), '', `📍 *Dónde estamos*\n${nombre}`, ...(info.ubicaciones.length ? [`Podés elegir sentarte en: ${info.ubicaciones.join(' · ')}.`] : []), '', 'Para reservar, escribí *1* 😉'].join('\n') },
+]
+
+/** «Consultas o reclamos»: el bot pide el mensaje, lo guarda como consulta en el CRM y el equipo responde desde ahí. */
+const pasosConsulta = (nombre: string): Paso[] => [
+  { de: 'cli', texto: 'Hola' },
+  { de: 'bot', texto: menu(nombre) },
+  { de: 'cli', texto: '5' },
+  { de: 'bot', texto: 'Contanos tu consulta o reclamo en un solo mensaje 📝 y se lo pasamos al equipo.' },
+  { de: 'cli', texto: '¿Tienen opciones sin TACC?' },
+  { de: 'bot', texto: '✅ ¡Gracias! Registramos tu consulta. El equipo te responde por acá apenas pueda.', efecto: 'consulta' },
+]
+
 const ESCENARIOS = [
-  { id: 'reserva', titulo: 'Reservar una mesa', texto: 'El bot manda el link de reservas, el cliente reserva en el sitio y confirma por WhatsApp.' },
-  { id: 'pedido', titulo: 'Hacer un pedido', texto: 'El bot manda la carta, el cliente arma el pedido ahí y lo confirma por WhatsApp.' },
+  { id: 'reserva', titulo: '1 · Reservar una mesa', texto: 'El bot manda el link de reservas, el cliente reserva en el sitio y confirma por WhatsApp.' },
+  { id: 'carta', titulo: '2 · Ver la carta', texto: 'El bot manda el link de la carta digital.' },
+  { id: 'pedido', titulo: '3 · Hacer un pedido', texto: 'El bot manda la carta, el cliente arma el pedido ahí y lo confirma por WhatsApp.' },
+  { id: 'info', titulo: '4 · Horarios y ubicación', texto: 'El bot responde con los horarios y los sectores del local.' },
+  { id: 'consulta', titulo: '5 · Consultas o reclamos', texto: 'La consulta llega al CRM y la respuesta del equipo le vuelve al cliente.' },
 ] as const
 type Escenario = (typeof ESCENARIOS)[number]['id']
 
-interface Mensaje { de: 'cli' | 'bot' | 'aviso'; texto: string; hora: string }
+interface Mensaje { de: 'cli' | 'bot' | 'aviso'; texto: string; hora: string; /** Tarjeta con imagen (la del sitio de reservas) arriba del texto. */ imagen?: string }
 
 const hora = () => new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
@@ -69,9 +100,13 @@ function Texto({ t, alAbrir }: { t: string; alAbrir: (ruta: string) => void }) {
  *  · Pedir: igual, con el link de la carta; el mensaje final confirma el pedido como el bot real.
  * Después, cuando se cambia el estado de la reserva o del pedido en el CRM, llega el aviso al cliente. No manda ningún WhatsApp real.
  */
-export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, desdeSitio }: {
+export default function DemoWhatsapp({ nombre, foto, imagenTarjeta, alCrear, alAbrirEnlace, alAviso, desdeSitio }: {
   nombre: string
-  alCrear: (que: 'reserva' | 'pedido') => void
+  /** Foto de perfil del WhatsApp del local (dirección de datos) o null para la inicial del nombre. */
+  foto: string | null
+  /** Imagen del sitio de reservas: sale como tarjeta en el aviso de «reserva confirmada». */
+  imagenTarjeta: string | null
+  alCrear: (que: 'reserva' | 'pedido' | 'consulta') => void
   alAbrirEnlace: (ruta: string) => void
   /** Llegó un mensaje nuevo del local (por ejemplo, un aviso de cambio de estado): para marcar la pestaña si el chat no está a la vista. */
   alAviso: () => void
@@ -81,15 +116,18 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
   const [mensajes, setMensajes] = useState<Mensaje[]>([])
   const [paso, setPaso] = useState(0)   // índice del próximo mensaje del guion
   const [escribiendo, setEscribiendo] = useState(false)
+  const [cargando, setCargando] = useState(false)
   const [esperandoSitio, setEsperandoSitio] = useState(false)   // el bot mandó el link y falta que el cliente reserve y «mande» el WhatsApp
   const [cerrado, setCerrado] = useState(false)   // la reserva ya se confirmó por el mensaje del sitio
   const [siguiendo, setSiguiendo] = useState(false)   // hay una reserva o un pedido para avisar cuando cambie de estado
   const fin = useRef<HTMLDivElement>(null)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
-  const seguir = useRef<{ reserva: number | null; pedido: number | null }>({ reserva: null, pedido: null })
-  const vistos = useRef<{ reserva: string | null; pedido: string | null }>({ reserva: null, pedido: null })
+  const seguir = useRef<{ reserva: number | null; pedido: number | null; consulta: string | null }>({ reserva: null, pedido: null, consulta: null })
+  const vistos = useRef<{ reserva: string | null; pedido: string | null; consulta: string | null }>({ reserva: null, pedido: null, consulta: null })
   const alCrearRef = useRef(alCrear)
   const alAvisoRef = useRef(alAviso)
+  const imagenRef = useRef(imagenTarjeta)
+  useEffect(() => { imagenRef.current = imagenTarjeta }, [imagenTarjeta])
   useEffect(() => { alCrearRef.current = alCrear; alAvisoRef.current = alAviso }, [alCrear, alAviso])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   useEffect(() => { fin.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [mensajes, escribiendo])
@@ -107,11 +145,11 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
       try {
         const r = await avisosDeEstado(seguir.current)
         if (!vivo) return
-        for (const k of ['reserva', 'pedido'] as const) {
+        for (const k of ['reserva', 'pedido', 'consulta'] as const) {
           const a = r[k]
           if (!a || a.estado === vistos.current[k]) continue
           vistos.current[k] = a.estado
-          if (a.texto) { agregar({ de: 'bot', texto: a.texto, hora: hora() }); alAvisoRef.current() }
+          if (a.texto) { agregar({ de: 'bot', texto: a.texto, hora: hora(), ...(k === 'reserva' && a.estado === 'confirmada' && imagenRef.current ? { imagen: imagenRef.current } : {}) }); alAvisoRef.current() }
         }
       } finally { ocupado = false }
     }, 2500)
@@ -125,6 +163,10 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
       setEscribiendo(true)
       await esperar(900 + Math.min(lista[i].texto.length * 8, 1100))
       const p = lista[i]
+      if (p.efecto === 'consulta') {
+        const r = await consultaDeChat(lista[i - 1]?.texto ?? '')
+        if (r.ok && r.id) { seguir.current = { ...seguir.current, consulta: r.id }; vistos.current.consulta = 'pendiente'; setSiguiendo(true); alCrearRef.current('consulta') }
+      }
       setEscribiendo(false)
       agregar({ de: 'bot', texto: p.texto, hora: hora() })
       i += 1
@@ -132,6 +174,10 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
       if (i < lista.length && lista[i].de === 'bot') await esperar(500)
     }
     setPaso(i)
+    if (i >= lista.length && lista[lista.length - 1].efecto === 'consulta') {
+      await esperar(700)
+      agregar({ de: 'aviso', texto: '👆 Mirá el CRM: la consulta ya aparece en Consultas. Respondela (marcala como resuelta) y le llega la respuesta al cliente.', hora: hora() })
+    }
   }
 
   /** El cliente terminó en el sitio y «mandó» el mensaje de WhatsApp: se muestra como suyo y el bot responde igual que el bot real (registra la reserva y le manda el link para gestionarla). */
@@ -164,11 +210,18 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
   function limpiar() {
     timers.current.forEach(clearTimeout); timers.current = []
     setMensajes([]); setPaso(0); setEscribiendo(false); setEsperandoSitio(false); setCerrado(false); setSiguiendo(false)
-    seguir.current = { reserva: null, pedido: null }; vistos.current = { reserva: null, pedido: null }
+    seguir.current = { reserva: null, pedido: null, consulta: null }; vistos.current = { reserva: null, pedido: null, consulta: null }
   }
-  function empezar(id: Escenario) {
+  async function empezar(id: Escenario) {
     limpiar()
-    setPasos(id === 'reserva' ? pasosReserva(nombre) : pasosPedido(nombre))
+    if (id === 'info') {
+      setCargando(true)
+      const info = await infoDeChat()
+      setCargando(false)
+      setPasos(pasosInfo(nombre, info))
+      return
+    }
+    setPasos(({ reserva: pasosReserva, carta: pasosCarta, pedido: pasosPedido, consulta: pasosConsulta } as const)[id](nombre))
   }
   function reiniciar() { limpiar(); setPasos(null) }
 
@@ -180,14 +233,17 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
   }
 
   const siguiente = pasos && paso < pasos.length && pasos[paso].de === 'cli' ? pasos[paso].texto : null
-  const terminado = !!pasos && !escribiendo && !esperandoSitio && cerrado
+  const terminado = !!pasos && !escribiendo && !esperandoSitio && (cerrado || (paso >= pasos.length && !pasos.some((p) => p.espera)))
 
   return (
     <div className="flex h-full flex-col bg-[#efeae2] text-[#111b21]">
       {/* encabezado */}
       <div className="flex shrink-0 items-center gap-2 bg-[#008069] px-2 py-2 pt-3 text-white">
         <ArrowLeft size={20} aria-hidden />
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/90 text-sm font-bold text-[#008069]">{nombre.charAt(0).toUpperCase()}</span>
+        {foto
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={foto} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
+          : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/90 text-sm font-bold text-[#008069]">{nombre.charAt(0).toUpperCase()}</span>}
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-[15px] font-semibold">{nombre}</p>
           <p className="text-[11px] text-white/80">{escribiendo ? 'escribiendo…' : 'en línea'}</p>
@@ -202,7 +258,7 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
             <p className="rounded-lg bg-[#fff3c4] px-3 py-2 text-center text-[11px] leading-snug text-[#54450d]">Demostración: conversación de ejemplo. No se envía ningún WhatsApp real.</p>
             <p className="pt-1 text-center text-sm font-semibold">¿Qué querés mostrar?</p>
             {ESCENARIOS.map((e) => (
-              <button key={e.id} onClick={() => empezar(e.id)} className="block w-full rounded-xl bg-white px-3.5 py-3 text-left shadow-sm transition hover:shadow active:scale-[.98]">
+              <button key={e.id} onClick={() => void empezar(e.id)} disabled={cargando} className="block w-full rounded-xl bg-white px-3.5 py-3 text-left shadow-sm transition hover:shadow active:scale-[.98] disabled:opacity-60">
                 <span className="block text-sm font-semibold text-[#008069]">{e.titulo}</span>
                 <span className="mt-0.5 block text-xs leading-snug text-[#54656f]">{e.texto}</span>
               </button>
@@ -215,6 +271,9 @@ export default function DemoWhatsapp({ nombre, alCrear, alAbrirEnlace, alAviso, 
             ) : (
               <div key={i} className={'flex ' + (m.de === 'cli' ? 'justify-end' : 'justify-start')}>
                 <div className={'max-w-[82%] animate-fade-in rounded-lg px-2.5 py-1.5 text-[14px] leading-snug shadow-[0_1px_0.5px_rgba(11,20,26,.13)] ' + (m.de === 'cli' ? 'rounded-tr-none bg-[#d9fdd3]' : 'rounded-tl-none bg-white')}>
+                  {m.imagen
+                    // eslint-disable-next-line @next/next/no-img-element
+                    && <img src={m.imagen} alt="" className="-mx-1 -mt-0.5 mb-1.5 max-h-40 w-[calc(100%+0.5rem)] max-w-none rounded-md bg-[#f0f2f5] object-contain" />}
                   <p className="whitespace-pre-wrap break-words"><Texto t={m.texto} alAbrir={alAbrirEnlace} /></p>
                   <p className="mt-0.5 flex items-center justify-end gap-0.5 text-[10px] text-[#667781]">{m.hora}{m.de === 'cli' && <CheckCheck size={14} className="text-[#53bdeb]" aria-hidden />}</p>
                 </div>
