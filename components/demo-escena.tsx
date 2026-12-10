@@ -100,7 +100,7 @@ function Pestanas<T extends string>({ valor, opciones, onCambio, etiqueta }: { v
  * Pantalla de la demo: celulares con el chat de WhatsApp, el sitio de reservas, la carta y el CRM (todo sobre un negocio ficticio).
  * En una pantalla ancha muestra dos celulares lado a lado; en un celular, uno solo con pestañas.
  */
-export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo Resto', origenes, mesasInicial = false, imagenInicial = null }: { existe: boolean; slug: string; nombre?: string; origenes: { id: string; nombre: string }[]; mesasInicial?: boolean; imagenInicial?: string | null }) {
+export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo Resto', origenes, mesasInicial = false, imagenInicial = null, soloDemo = false }: { existe: boolean; slug: string; nombre?: string; origenes: { id: string; nombre: string }[]; mesasInicial?: boolean; imagenInicial?: string | null; soloDemo?: boolean }) {
   const [hay, setHay] = useState(existe)
   const [nombre, setNombre] = useState(nombreInicial)   // cómo se llama el negocio de la demo (el real elegido, con « (demo)», o «Demo Resto»)
   const [origen, setOrigen] = useState('')   // negocio real del que se copia el aspecto; vacío = «Demo restaurante»
@@ -275,7 +275,9 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
             <button onClick={() => setConfirmar(true)} disabled={ocupado} className="btn btn-sm h-8 px-3" title="Borra lo cargado en la demo y vuelve a empezar (con el aspecto elegido)"><RotateCcw size={14} />{ocupado ? 'Preparando…' : 'Reiniciar datos'}</button>
           ))}
           {hay && <button onClick={refrescarCrm} className="btn btn-sm h-8 px-3" title="Vuelve a cargar el CRM"><RefreshCw size={14} />Actualizar CRM</button>}
-          <a href="/demo/salir" className="btn btn-sm h-8 px-3"><LogOut size={14} />Salir de la demo</a>
+          {soloDemo
+            ? <form action="/salir" method="post"><button className="btn btn-sm h-8 px-3"><LogOut size={14} />Cerrar sesión</button></form>
+            : <a href="/demo/salir" className="btn btn-sm h-8 px-3"><LogOut size={14} />Salir de la demo</a>}
         </div>
       </header>
       {hay && (

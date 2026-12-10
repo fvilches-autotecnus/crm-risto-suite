@@ -14,3 +14,6 @@ export const PANTALLAS_DEMO: { ruta: string; etiqueta: string }[] = [
 ]
 const EXTRAS = ['/reservas?rango=todas', '/cumpleanos', '/vouchers', '/consultas', '/resenas', '/carta', '/programacion']
 export const RUTAS_DEMO = new Set([...PANTALLAS_DEMO.map((p) => p.ruta), ...EXTRAS])
+
+/** Pantallas que puede abrir un usuario de demo (sin el ?…): las de la demo más Salón, que aparece cuando la demo reserva eligiendo mesa. */
+export const RUTAS_SOLO_DEMO = new Set([...[...RUTAS_DEMO].map((r) => r.split('?')[0]), '/mesas'])

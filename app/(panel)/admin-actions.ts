@@ -120,13 +120,14 @@ export async function crearUsuario(_prev: ActionResult | null, fd: FormData): Pr
   const password = String(fd.get('password') ?? '')
   const rol = text(fd, 'rol') as Rol
   const esSuper = ctx.esSuperadmin && fd.get('es_superadmin') === 'on'
+  const esDemo = !esSuper && ctx.esSuperadmin && fd.get('es_demo') === 'on'   // usuario que solo sirve para hacer demos (/demo)
   const negocioId = ctx.esSuperadmin ? text(fd, 'negocio_id') : ctx.negocio.id
   const sedeIds = fd.getAll('sucursal_ids').map(String).filter(Boolean)
 
   if (!USUARIO_RE.test(usuario)) return fail('El usuario debe tener 3 a 40 caracteres: minúsculas, números, punto, guion o guion bajo')
   if (!nombre) return fail('Falta el nombre')
   if (password.length < 12) return fail('La contraseña debe tener al menos 12 caracteres')
-  if (!esSuper) {
+  if (!esSuper && !esDemo) {
     if (!ROL_VALUES.includes(rol)) return fail('Elegí un rol')
     if (!negocioId) return fail('Elegí un negocio')
     if (!puedeGestionar(ctx, negocioId, [rol])) return fail('No tenés permiso para crear usuarios con ese rol')
@@ -146,9 +147,13 @@ export async function crearUsuario(_prev: ActionResult | null, fd: FormData): Pr
   if (eAuth || !creado.user) return fail('No se pudo crear el usuario: ' + (eAuth?.message ?? 'error desconocido'))
   const uid = creado.user.id
 
-  const { error: ePerfil } = await admin.from('perfiles').insert({ id: uid, usuario, nombre, es_superadmin: esSuper })
+  const { error: ePerfil } = await admin.from('perfiles').insert({ id: uid, usuario, nombre, es_superadmin: esSuper, es_demo: esDemo })
   if (ePerfil) { await admin.auth.admin.deleteUser(uid); return fail('No se pudo crear el perfil') }
-  if (!esSuper) {
+  if (esDemo) {
+    // su único acceso es el negocio «Demo» (demo_reiniciar() se lo vuelve a dar cada vez que lo recrea)
+    const { data: demo } = await admin.from('negocios').select('id').eq('slug', 'demo').maybeSingle()
+    if (demo) await admin.from('membresias').insert({ user_id: uid, negocio_id: demo.id, rol: 'admin', sucursal_ids: [] })
+  } else if (!esSuper) {
     const { error: eMem } = await admin.from('membresias').insert({ user_id: uid, negocio_id: negocioId, rol, sucursal_ids: sedeIds })
     if (eMem) { await admin.auth.admin.deleteUser(uid); return fail('No se pudo asignar el negocio') }
   }

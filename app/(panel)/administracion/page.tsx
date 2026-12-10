@@ -40,7 +40,7 @@ export default async function Administracion({ searchParams }: { searchParams: P
   // Superadmin: RLS devuelve todo (incluye negocios inactivos). Solo se leen columnas permitidas.
   const [{ data: negocios }, { data: perfiles }, { data: membresias }, { data: sedes }] = await Promise.all([
     ctx.supabase.from('negocios').select('id, nombre, slug, whatsapp_nro, aforo_maximo_reservas, zona_horaria, activo, modulos, creado_en').order('creado_en', { ascending: false }),
-    ctx.supabase.from('perfiles').select('id, usuario, nombre, activo, es_superadmin, creado_en').order('creado_en', { ascending: false }),
+    ctx.supabase.from('perfiles').select('id, usuario, nombre, activo, es_superadmin, es_demo, creado_en').order('creado_en', { ascending: false }),
     ctx.supabase.from('membresias').select('user_id, negocio_id, rol, activo, sucursal_ids'),
     ctx.supabase.from('sucursales').select('id, negocio_id, nombre').eq('activa', true).order('orden').order('nombre'),
   ])

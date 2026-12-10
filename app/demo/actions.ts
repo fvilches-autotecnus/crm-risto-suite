@@ -7,6 +7,7 @@ import { dinero, type EstadoPedido } from '@/lib/pedidos'
 import { mensajeClientePedido } from '@/lib/notify-pedidos'
 import { fechaLarga } from '@/lib/fechas'
 import { SLUG_DEMO } from '@/lib/demo'
+import { origenesDeDemo } from '@/lib/demo-origenes'
 import { subirImagenBucket } from '@/lib/imagenes-bucket'
 import { urlImagen } from '@/lib/carta'
 import { normalizarMarca } from '@/lib/marca'
@@ -14,10 +15,10 @@ import { normalizarMarca } from '@/lib/marca'
 /** Lo que devuelve cada paso de la demo: datos para escribir en el chat, o un error en castellano. */
 export type ResultadoDemo = { ok: true; datos: Record<string, string> } | { ok: false; error: string }
 
-/** Solo el superadmin, y siempre sobre el negocio "demo": estas acciones nunca tocan un negocio real. */
+/** Solo el superadmin o un usuario de demo, y siempre sobre el negocio "demo": estas acciones nunca tocan un negocio real. */
 async function negocioDemo() {
   const ctx = await getContexto()
-  if (!ctx.esSuperadmin) return null
+  if (!ctx.esSuperadmin && !ctx.esDemo) return null
   const demo = ctx.negocios.find((n) => n.slug === SLUG_DEMO)
   return demo ? { ctx, demo } : null
 }
@@ -28,8 +29,9 @@ async function negocioDemo() {
  */
 export async function reiniciarDemo(origenId?: string | null): Promise<ResultadoDemo> {
   const ctx = await getContexto()
-  if (!ctx.esSuperadmin) return { ok: false, error: 'Solo el superadmin puede preparar la demo.' }
-  if (origenId && !ctx.negocios.some((n) => n.id === origenId && n.slug !== SLUG_DEMO)) return { ok: false, error: 'Ese negocio no está disponible.' }
+  if (!ctx.esSuperadmin && !ctx.esDemo) return { ok: false, error: 'Solo el superadmin puede preparar la demo.' }
+  // un usuario de demo no ve los negocios reales: la lista de a cuáles puede copiarles el aspecto sale de demo_origenes() (solo id y nombre)
+  if (origenId && !(await origenesDeDemo(ctx)).some((n) => n.id === origenId)) return { ok: false, error: 'Ese negocio no está disponible.' }
   const { data, error } = await ctx.supabase.rpc('demo_reiniciar', origenId ? { p_origen: origenId } : undefined)
   if (error) return { ok: false, error: error.code === '42883' || error.code === 'PGRST202' ? 'La base todavía no tiene la función de la demo (falta aplicar la migración 0135).' : 'No se pudo preparar la demo. Probá de nuevo.' }
   // como en un local real: el pedido de la carta no pide teléfono y se confirma con el mensaje de WhatsApp (el chat de la demo lo emula)

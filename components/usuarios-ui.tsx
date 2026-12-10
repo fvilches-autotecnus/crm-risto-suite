@@ -38,6 +38,7 @@ function Error({ msg }: { msg: string | null }) {
 function NuevoUsuario({ p, onDone }: { p: Props; onDone: () => void }) {
   const { state, pending, formProps } = useAccionFormulario(crearUsuario)
   const [esSuper, setEsSuper] = useState(false)
+  const [esDemo, setEsDemo] = useState(false)
   const [negocioElegido, setNegocioElegido] = useState(p.modo === 'global' ? '' : p.negocioActual)
   const toast = useToast()
   useEffect(() => { if (state?.ok) { toast({ texto: 'Usuario creado' }); onDone() } }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -60,11 +61,17 @@ function NuevoUsuario({ p, onDone }: { p: Props; onDone: () => void }) {
       </div>
       {p.esSuperadmin && (
         <label className="col-span-2 flex items-center gap-2 text-sm">
-          <input type="checkbox" name="es_superadmin" checked={esSuper} onChange={(e) => setEsSuper(e.target.checked)} className="h-4 w-4 accent-[#c8e62b]" />
+          <input type="checkbox" name="es_superadmin" checked={esSuper} onChange={(e) => { setEsSuper(e.target.checked); if (e.target.checked) setEsDemo(false) }} className="h-4 w-4 accent-[#c8e62b]" />
           Es superadmin de Risto Suite (ve y administra todos los negocios)
         </label>
       )}
-      {!esSuper && (
+      {p.esSuperadmin && !esSuper && (
+        <label className="col-span-2 flex items-center gap-2 text-sm">
+          <input type="checkbox" name="es_demo" checked={esDemo} onChange={(e) => setEsDemo(e.target.checked)} className="h-4 w-4 accent-[#c8e62b]" />
+          Solo para hacer demos (entra directo a la demo y no ve ningún negocio real)
+        </label>
+      )}
+      {!esSuper && !esDemo && (
         <>
           {p.modo === 'global' ? (
             <div>
@@ -83,7 +90,7 @@ function NuevoUsuario({ p, onDone }: { p: Props; onDone: () => void }) {
           </div>
         </>
       )}
-      {!esSuper && sedesNegocio.length > 0 && (
+      {!esSuper && !esDemo && sedesNegocio.length > 0 && (
         <fieldset className="col-span-2">
           <legend className="label">Acceso a sedes</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
@@ -233,7 +240,7 @@ export default function GestionUsuarios(p: Props) {
             {p.usuarios.length === 0 && <tr><td colSpan={5} className="td py-8 text-center text-rs-muted">Todavía no hay usuarios.</td></tr>}
             {p.usuarios.map((u) => (
               <tr key={u.id} className="border-b border-rs-border/60 last:border-0 hover:bg-rs-raised/40">
-                <td className="td"><div className="font-medium">{u.nombre} {u.es_superadmin && <ShieldCheck size={14} className="ml-1 inline text-rs-lime" aria-label="Superadmin" />}</div><div className="text-xs text-rs-muted">@{u.usuario}</div></td>
+                <td className="td"><div className="font-medium">{u.nombre} {u.es_superadmin && <ShieldCheck size={14} className="ml-1 inline text-rs-lime" aria-label="Superadmin" />}{u.es_demo && <span className="badge ml-1.5 bg-rs-raised text-rs-lime">Demo</span>}</div><div className="text-xs text-rs-muted">@{u.usuario}</div></td>
                 <td className="td">
                   <div className="flex flex-wrap gap-1.5">
                     {u.es_superadmin && u.membresias.length === 0 && <span className="badge bg-rs-lime/15 text-rs-lime">Todos los negocios</span>}

@@ -7,12 +7,12 @@ export const dynamic = 'force-dynamic'
 
 /**
  * Lo abre el teléfono "CRM" de la pantalla /demo: deja elegido el negocio de demostración y redirige a la pantalla pedida.
- * Solo superadmin. Elegir el negocio es una cookie del navegador: por eso al salir de la demo se devuelve el negocio anterior.
+ * Solo superadmin o usuario de demo. Elegir el negocio es una cookie del navegador: por eso al salir de la demo se devuelve el negocio anterior.
  */
 export async function GET(req: NextRequest) {
   const ctx = await getContexto()
   const demo = ctx.negocios.find((n) => n.slug === SLUG_DEMO)
-  if (!ctx.esSuperadmin || !demo) return NextResponse.redirect(new URL('/', req.url), { headers: { 'Cache-Control': 'no-store' } })
+  if ((!ctx.esSuperadmin && !ctx.esDemo) || !demo) return NextResponse.redirect(new URL('/', req.url), { headers: { 'Cache-Control': 'no-store' } })
   const pedido = req.nextUrl.searchParams.get('ir') ?? '/'
   const destino = RUTAS_DEMO.has(pedido) ? pedido : '/'
   const jar = await cookies()

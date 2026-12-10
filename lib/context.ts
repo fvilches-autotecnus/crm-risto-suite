@@ -7,6 +7,7 @@ import { zonaOk } from '@/lib/fechas'
 import { aplicarSede, resolverModulos, unionModulos, type ModuloClave, type ModulosActivos } from '@/lib/modulos'
 import { CONFIG_SEDE_VACIA, type ConfigSede } from '@/lib/config-sedes'
 import { leerSesionesWaha, type SesionWaha } from '@/lib/conexion'
+import { RUTAS_SOLO_DEMO } from '@/lib/demo'
 
 export type Rol = 'owner' | 'admin' | 'encargado' | 'staff' | 'solo_lectura' | 'marketing'
 
@@ -39,6 +40,8 @@ export interface Contexto {
   userId: string
   nombreUsuario: string
   esSuperadmin: boolean
+  /** Usuario que solo sirve para hacer demos: ve únicamente el negocio «Demo» y las pantallas de /demo. */
+  esDemo: boolean
   negocios: Negocio[]
   negocio: Negocio
   rol: Rol | 'superadmin'
@@ -86,7 +89,7 @@ export const getContexto = cache(async (): Promise<Contexto> => {
 
   // En paralelo: RLS ya limita negocios/membresías a los del usuario (o todos si es superadmin)
   const [{ data: perfil }, { data: negocios }, { data: membresias }] = await Promise.all([
-    supabase.from('perfiles').select('nombre, usuario, es_superadmin, activo').eq('id', userId).maybeSingle(),
+    supabase.from('perfiles').select('nombre, usuario, es_superadmin, es_demo, activo').eq('id', userId).maybeSingle(),
     supabase.from('negocios').select('id, nombre, slug, whatsapp_nro, zona_horaria, aforo_maximo_reservas, bot_activo, modulos').eq('activo', true).order('nombre'),
     supabase.from('membresias').select('negocio_id, rol, sucursal_ids').eq('user_id', userId).eq('activo', true),
   ])
@@ -133,10 +136,22 @@ export const getContexto = cache(async (): Promise<Contexto> => {
     }
   }
 
+  // Usuario de demo: solo /demo y las pantallas que la demo muestra. Lo que abre él en la barra de direcciones (sec-fetch-dest: document) y no es de /demo
+  // va a /demo; lo que pide el CRM dentro del marco (iframe) o por fetch y no está permitido va a Inicio.
+  if (perfil.es_demo) {
+    const h = await headers()
+    const ruta = h.get('x-pathname')
+    if (!ruta) notFound()   // sin la ruta no se puede comprobar: no se muestra nada
+    const directo = h.get('sec-fetch-dest') === 'document'
+    const enDemo = ruta === '/demo' || ruta.startsWith('/demo/')
+    if (ruta !== '/login' && !enDemo && (directo || !RUTAS_SOLO_DEMO.has(ruta))) redirect(directo ? '/demo' : '/')
+  }
+
   return {
     userId,
     nombreUsuario: perfil.nombre,
     esSuperadmin: perfil.es_superadmin,
+    esDemo: perfil.es_demo === true,
     negocios: lista,
     negocio,
     rol,
