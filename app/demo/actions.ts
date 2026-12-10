@@ -135,23 +135,28 @@ export async function subirImagenDemo(fd: FormData): Promise<{ ok: true; url: st
   return c.ok ? { ok: true, url } : { ok: false, error: c.error ?? 'No se pudo guardar la imagen.' }
 }
 
-export interface InfoLocal { turnos: { nombre: string; desde: string; hasta: string }[]; ubicaciones: string[] }
+/** Direcciones inventadas pero verosímiles para la respuesta del bot (según el país del negocio). */
+const DIRECCION_BA = 'Honduras 5330, Palermo, Buenos Aires'
+const DIRECCION_LIMA = 'Av. Larco 1150, Miraflores, Lima'
+
+export interface InfoLocal { turnos: { nombre: string; desde: string; hasta: string }[]; ubicaciones: string[]; direccion: string }
 
 /** Lo que el bot contesta en «Horarios y ubicación»: los turnos de reserva y los sectores del negocio de la demo. */
 export async function infoDeChat(): Promise<InfoLocal> {
   const x = await negocioDemo()
-  if (!x) return { turnos: [], ubicaciones: [] }
+  if (!x) return { turnos: [], ubicaciones: [], direccion: DIRECCION_BA }
   const admin = createAdminClient()
-  const [{ data: cfg }, { data: ubs }] = await Promise.all([
+  const [{ data: cfg }, { data: ubs }, { data: neg }] = await Promise.all([
     admin.from('reservas_web_config').select('turnos, horarios').eq('negocio_id', x.demo.id).maybeSingle(),
     admin.from('ubicaciones').select('nombre').eq('negocio_id', x.demo.id).eq('activo', true).order('orden'),
+    admin.from('negocios').select('zona_horaria').eq('id', x.demo.id).maybeSingle(),
   ])
   const hh = (h: unknown) => String(h).slice(0, 5)
   const turnos = (Array.isArray(cfg?.turnos) ? (cfg.turnos as { nombre?: string; horas?: string[] }[]) : [])
     .filter((t) => Array.isArray(t.horas) && t.horas.length > 0)
     .map((t) => ({ nombre: (t.nombre ?? 'Turno').toString().toLowerCase().replace(/^./, (c) => c.toUpperCase()), desde: hh(t.horas![0]), hasta: hh(t.horas![t.horas!.length - 1]) }))
   if (turnos.length === 0 && Array.isArray(cfg?.horarios) && cfg.horarios.length > 0) turnos.push({ nombre: 'Reservas', desde: hh(cfg.horarios[0]), hasta: hh(cfg.horarios[cfg.horarios.length - 1]) })
-  return { turnos: turnos.slice(0, 4), ubicaciones: ((ubs ?? []) as { nombre: string }[]).map((u) => u.nombre) }
+  return { turnos: turnos.slice(0, 4), ubicaciones: ((ubs ?? []) as { nombre: string }[]).map((u) => u.nombre), direccion: String(neg?.zona_horaria ?? '').includes('Lima') ? DIRECCION_LIMA : DIRECCION_BA }
 }
 
 /** La consulta del chat llega a «Consultas y reclamos» del CRM de la demo, como la guarda el bot real. */

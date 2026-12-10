@@ -103,11 +103,12 @@ function Pestanas<T extends string>({ valor, opciones, onCambio, etiqueta }: { v
 export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo Resto', origenes, mesasInicial = false, imagenInicial = null }: { existe: boolean; slug: string; nombre?: string; origenes: { id: string; nombre: string }[]; mesasInicial?: boolean; imagenInicial?: string | null }) {
   const [hay, setHay] = useState(existe)
   const [nombre, setNombre] = useState(nombreInicial)   // cómo se llama el negocio de la demo (el real elegido, con « (demo)», o «Demo Resto»)
-  const [origen, setOrigen] = useState('')   // negocio real del que se copia el aspecto; vacío = restaurante inventado
+  const [origen, setOrigen] = useState('')   // negocio real del que se copia el aspecto; vacío = «Demo restaurante»
   const [dos, setDos] = useState(true)
   const [disp, setDisp] = useState<Dispositivo>('celular')   // aparato donde se muestra el CRM (la segunda pantalla)
   const [mesas, setMesas] = useState(mesasInicial)   // el sitio de reservas deja elegir mesa en el plano
   const [imagen, setImagen] = useState<string | null>(imagenInicial)   // imagen del sitio de reservas (y de la tarjeta de «reserva confirmada»)
+  const [nombreWa, setNombreWa] = useState('')   // nombre que aparece en el WhatsApp de la demo (vacío = el del negocio)
   const [foto, setFoto] = useState<string | null>(null)   // foto de perfil del WhatsApp del local (solo se guarda en este navegador)
   const [paleta, setPaleta] = useState<PaletaCrm | null>(null)
   const [izq, setIzq] = useState<Pantalla>('whatsapp')
@@ -128,7 +129,7 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
 
   useEffect(() => { if (window.innerWidth < 900) setDos(false) }, [])
   useEffect(() => {
-    setFoto(guardado('rs-demo-foto'))
+    setFoto(guardado('rs-demo-foto')); setNombreWa(guardado('rs-demo-nombre-wa') ?? '')
     const d = guardado('rs-demo-disp'); if (d === 'ipad' || d === 'pc') setDisp(d)
     try { const p = JSON.parse(guardado('rs-demo-paleta') ?? 'null'); if (p && typeof p === 'object') setPaleta({ fondo: typeof p.fondo === 'string' ? p.fondo : null, acento: typeof p.acento === 'string' ? p.acento : null }) } catch { /* sin paleta guardada */ }
   }, [])
@@ -234,7 +235,7 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
       <iframe ref={ref} src={url} title={titulo} onLoad={clave === 'crm' ? pintarCrm : undefined} className="h-full w-full border-0 bg-white" />
     </div>
   )
-  const whatsapp = <div key={'wa' + version} className={mostrar('whatsapp') ? 'h-full' : 'hidden'}><DemoWhatsapp nombre={nombre} foto={foto} imagenTarjeta={imagen} alCrear={alCrear} alAbrirEnlace={abrirEnlace} alAviso={() => { if (!mostrar('whatsapp')) setSinLeer(true) }} desdeSitio={desdeSitio} /></div>
+  const whatsapp = <div key={'wa' + version} className={mostrar('whatsapp') ? 'h-full' : 'hidden'}><DemoWhatsapp nombre={nombreWa.trim() || nombre} foto={foto} imagenTarjeta={imagen} alCrear={alCrear} alAbrirEnlace={abrirEnlace} alAviso={() => { if (!mostrar('whatsapp')) setSinLeer(true) }} desdeSitio={desdeSitio} /></div>
   const sitio = marco('reservas', 'Sitio de reservas', src.reservas, undefined, versionSitio)
   const carta = marco('pedidos', 'Carta y pedidos', src.pedidos, undefined, versionCarta)
   const panel = marco('crm', 'CRM', src.crm, crm)
@@ -247,7 +248,7 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
       <span className="hidden sm:inline">Aspecto de</span>
       <select value={origen} onChange={(e) => { setOrigen(e.target.value); setConfirmar(false) }} disabled={ocupado} aria-label="Negocio del que se copia el aspecto"
         className="h-8 max-w-[11rem] rounded-rs border border-rs-control bg-rs-card px-2 text-[13px] text-rs-text">
-        <option value="">Restaurante inventado</option>
+        <option value="">Demo restaurante</option>
         {origenes.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
       </select>
     </label>
@@ -282,6 +283,10 @@ export default function DemoEscena({ existe, slug, nombre: nombreInicial = 'Demo
           <button type="button" role="switch" aria-checked={mesas} onClick={alternarMesas} disabled={ocupado} className={'btn btn-sm h-8 px-3 ' + (mesas ? 'border-rs-lime text-rs-lime' : '')} title="El sitio de reservas muestra el plano y el cliente elige su mesa">
             <span className={'inline-block h-2 w-2 rounded-full ' + (mesas ? 'bg-rs-lime' : 'bg-rs-muted')} aria-hidden />Reservar eligiendo mesa
           </button>
+          <label className="flex items-center gap-1.5 text-xs text-rs-muted" title="Cómo se llama el WhatsApp del local en el chat (se aplica a las conversaciones nuevas)">
+            <span>Nombre en WhatsApp</span>
+            <input value={nombreWa} onChange={(e) => { setNombreWa(e.target.value.slice(0, 40)); guardar('rs-demo-nombre-wa', e.target.value.slice(0, 40) || null) }} placeholder={nombre} maxLength={40} aria-label="Nombre del WhatsApp del local" className="h-8 w-40 rounded-rs border border-rs-control bg-rs-card px-2 text-[13px] text-rs-text placeholder:text-rs-muted/70" />
+          </label>
           <label className="btn btn-sm h-8 cursor-pointer px-3" title="Foto de perfil del WhatsApp del local (se guarda en este navegador)">
             <UserRound size={14} />{foto ? 'Cambiar foto de WhatsApp' : 'Foto de WhatsApp'}
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void elegirFoto(e.target.files?.[0]); e.target.value = '' }} />

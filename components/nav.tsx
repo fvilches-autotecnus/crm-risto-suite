@@ -42,6 +42,18 @@ const GRUPOS: { id: string; label: string; icon: LucideIcon; hrefs: string[] }[]
   { id: 'bot', label: 'Bot y WhatsApp', icon: Bot, hrefs: ['/conversaciones', '/conexion'] },
 ]
 const SUELTAS = ['/configuracion', '/ayuda']   // siempre a la derecha, no pertenecen a un solo tema
+/**
+ * Trae una pestaña al centro de su barra horizontal moviendo SOLO esa barra. No usa scrollIntoView porque ese método también mueve la página que contiene al CRM
+ * (por ejemplo dentro de los marcos de la pantalla /demo) y la deja corrida.
+ */
+function centrarEnBarra(el: HTMLElement) {
+  let barra: HTMLElement | null = el.parentElement
+  while (barra && !/(auto|scroll)/.test(getComputedStyle(barra).overflowX)) barra = barra.parentElement
+  if (!barra) return
+  const e = el.getBoundingClientRect(), b = barra.getBoundingClientRect()
+  barra.scrollTo({ left: barra.scrollLeft + (e.left - b.left) - (barra.clientWidth - e.width) / 2, behavior: 'smooth' })
+}
+
 const PLATAFORMA: Tab[] = [{ href: '/comparar', label: 'Comparar', icon: Scale }, { href: '/interacciones', label: 'Interacciones', icon: Inbox }, { href: '/administracion', label: 'Administración', icon: Building2 }, { href: '/demo', label: 'Demo', icon: MonitorSmartphone }]   // solo superadmin
 
 interface Grupo { id: string; label: string; icon: LucideIcon; tabs: Tab[] }
@@ -68,10 +80,10 @@ export default function Nav({ esSuperadmin = false, soloAnalitica = false, pausa
     const el = claveActiva ? refs.current[claveActiva] : null
     if (!el) { setPill(null); return }
     setPill({ left: el.offsetLeft, width: el.offsetWidth })
-    el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+    centrarEnBarra(el)
   }, [claveActiva, grupos.length, sueltas.length])
   useLayoutEffect(() => {
-    if (activo) refsHijas.current[activo]?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+    if (activo) { const el = refsHijas.current[activo]; if (el) centrarEnBarra(el) }
   }, [activo])
 
   const clase = (on: boolean) => 'relative z-10 inline-flex h-8 shrink-0 items-center gap-2 rounded-[10px] border px-3.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rs-lime/50 ' + (on ? 'border-transparent font-semibold text-rs-on-lime' : 'border-rs-control text-rs-muted hover:bg-rs-raised hover:text-rs-text')

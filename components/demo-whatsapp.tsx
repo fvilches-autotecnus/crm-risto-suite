@@ -45,7 +45,7 @@ const pasosInfo = (nombre: string, info: InfoLocal): Paso[] => [
   { de: 'cli', texto: 'Hola' },
   { de: 'bot', texto: menu(nombre) },
   { de: 'cli', texto: '4' },
-  { de: 'bot', texto: ['🕒 *Horarios de reserva*', ...(info.turnos.length ? info.turnos.map((t) => `• ${t.nombre}: de ${t.desde} a ${t.hasta} hs`) : ['• Todos los días']), '', `📍 *Dónde estamos*\n${nombre}`, ...(info.ubicaciones.length ? [`Podés elegir sentarte en: ${info.ubicaciones.join(' · ')}.`] : []), '', 'Para reservar, escribí *1* 😉'].join('\n') },
+  { de: 'bot', texto: ['🕒 *Horarios de reserva*', ...(info.turnos.length ? info.turnos.map((t) => `• ${t.nombre}: de ${t.desde} a ${t.hasta} hs`) : ['• Todos los días']), '', `📍 *Dónde estamos*\n${nombre}\n${info.direccion}`, ...(info.ubicaciones.length ? [`Podés elegir sentarte en: ${info.ubicaciones.join(' · ')}.`] : []), '', 'Para reservar, escribí *1* 😉'].join('\n') },
 ]
 
 /** «Consultas o reclamos»: el bot pide el mensaje, lo guarda como consulta en el CRM y el equipo responde desde ahí. */
@@ -120,7 +120,7 @@ export default function DemoWhatsapp({ nombre, foto, imagenTarjeta, alCrear, alA
   const [esperandoSitio, setEsperandoSitio] = useState(false)   // el bot mandó el link y falta que el cliente reserve y «mande» el WhatsApp
   const [cerrado, setCerrado] = useState(false)   // la reserva ya se confirmó por el mensaje del sitio
   const [siguiendo, setSiguiendo] = useState(false)   // hay una reserva o un pedido para avisar cuando cambie de estado
-  const fin = useRef<HTMLDivElement>(null)
+  const lista = useRef<HTMLDivElement>(null)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const seguir = useRef<{ reserva: number | null; pedido: number | null; consulta: string | null }>({ reserva: null, pedido: null, consulta: null })
   const vistos = useRef<{ reserva: string | null; pedido: string | null; consulta: string | null }>({ reserva: null, pedido: null, consulta: null })
@@ -130,7 +130,8 @@ export default function DemoWhatsapp({ nombre, foto, imagenTarjeta, alCrear, alA
   useEffect(() => { imagenRef.current = imagenTarjeta }, [imagenTarjeta])
   useEffect(() => { alCrearRef.current = alCrear; alAvisoRef.current = alAviso }, [alCrear, alAviso])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  useEffect(() => { fin.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [mensajes, escribiendo])
+  // Baja la conversación moviendo solo la lista de mensajes (scrollIntoView también movía la página de la demo y la dejaba corrida).
+  useEffect(() => { lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' }) }, [mensajes, escribiendo])
 
   const esperar = (ms: number) => new Promise<void>((r) => { timers.current.push(setTimeout(r, ms)) })
   const agregar = (m: Mensaje) => setMensajes((l) => [...l, m])
@@ -252,7 +253,7 @@ export default function DemoWhatsapp({ nombre, foto, imagenTarjeta, alCrear, alA
       </div>
 
       {/* conversación */}
-      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3" style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px)', backgroundSize: '14px 14px' }}>
+      <div ref={lista} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-3" style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,.04) 1px, transparent 1px)', backgroundSize: '14px 14px' }}>
         {!pasos ? (
           <div className="mx-auto mt-6 max-w-[17rem] space-y-2.5">
             <p className="rounded-lg bg-[#fff3c4] px-3 py-2 text-center text-[11px] leading-snug text-[#54450d]">Demostración: conversación de ejemplo. No se envía ningún WhatsApp real.</p>
@@ -284,7 +285,6 @@ export default function DemoWhatsapp({ nombre, foto, imagenTarjeta, alCrear, alA
                 {[0, 1, 2].map((n) => <span key={n} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#8696a0]" style={{ animationDelay: `${n * 150}ms` }} />)}
               </div></div>
             )}
-            <div ref={fin} />
           </>
         )}
       </div>
