@@ -15,6 +15,13 @@ import { normalizarMarca } from '@/lib/marca'
 /** Lo que devuelve cada paso de la demo: datos para escribir en el chat, o un error en castellano. */
 export type ResultadoDemo = { ok: true; datos: Record<string, string> } | { ok: false; error: string }
 
+/** Minutos de tolerancia que anuncia la demo en sus mensajes (los del sitio de reservas; 15 si el negocio no los tiene). */
+async function toleranciaDemo(negocioId: string): Promise<number> {
+  const { data } = await createAdminClient().from('reservas_web_config').select('tolerancia_min').eq('negocio_id', negocioId).maybeSingle()
+  const n = Number(data?.tolerancia_min)
+  return Number.isFinite(n) && n > 0 ? n : 15
+}
+
 /** Solo el superadmin o un usuario de demo, y siempre sobre el negocio "demo": estas acciones nunca tocan un negocio real. */
 async function negocioDemo() {
   const ctx = await getContexto()
@@ -30,7 +37,7 @@ async function negocioDemo() {
 export async function reiniciarDemo(origenId?: string | null): Promise<ResultadoDemo> {
   const ctx = await getContexto()
   if (!ctx.esSuperadmin && !ctx.esDemo) return { ok: false, error: 'Solo el superadmin puede preparar la demo.' }
-  // un usuario de demo no ve los negocios reales: la lista de a cuáles puede copiarles el aspecto sale de demo_origenes() (solo id y nombre)
+  // copiar el aspecto de un negocio real es solo del superadmin (un usuario de demo trabaja únicamente con «Demo Resto»)
   if (origenId && !(await origenesDeDemo(ctx)).some((n) => n.id === origenId)) return { ok: false, error: 'Ese negocio no está disponible.' }
   const { data, error } = await ctx.supabase.rpc('demo_reiniciar', origenId ? { p_origen: origenId } : undefined)
   if (error) return { ok: false, error: error.code === '42883' || error.code === 'PGRST202' ? 'La base todavía no tiene la función de la demo (falta aplicar la migración 0135).' : 'No se pudo preparar la demo. Probá de nuevo.' }
@@ -53,7 +60,10 @@ export async function confirmarReservaDeSitio(mensaje: string): Promise<{ ok: bo
   const r = data as { ok?: boolean; mensaje?: string; link_gestion?: string; registrada?: boolean; numero?: number } | null
   if (error || !r) return { ok: false, mensaje: 'No se pudo confirmar la reserva de la demo.', link: null, numero: null }
   revalidatePath('/reservas')
-  return { ok: r.registrada === true, mensaje: r.mensaje ?? '', link: r.link_gestion ?? null, numero: r.numero ?? null }
+  const tol = r.registrada === true && r.mensaje ? `
+
+⏳ La tolerancia es de ${await toleranciaDemo(x.demo.id)} minutos.` : ''
+  return { ok: r.registrada === true, mensaje: (r.mensaje ?? '') + tol, link: r.link_gestion ?? null, numero: r.numero ?? null }
 }
 
 /**
@@ -105,7 +115,7 @@ async function sembrarPlano(negocioId: string) {
  * Ajustes del negocio de la demo que no vienen de la siembra: reservar eligiendo mesa en el plano (enciende el módulo Salón y arma un plano si no hay)
  * y la imagen del sitio de reservas (logo/portada). Se vuelven a aplicar después de reiniciar los datos.
  */
-export async function configurarDemo(d: { mesas?: boolean; imagenUrl?: string | null }): Promise<{ ok: boolean; error?: string }> {
+export async function configurarDemo(d: { mesas?: boolean; imagenUrl?: string | null; nombre?: string }): Promise<{ ok: boolean; error?: string }> {
   const x = await negocioDemo()
   if (!x) return { ok: false, error: 'No hay negocio de demostración.' }
   const admin = createAdminClient()
@@ -121,6 +131,17 @@ export async function configurarDemo(d: { mesas?: boolean; imagenUrl?: string | 
     const { data: cfg } = await admin.from('reservas_web_config').select('marca').eq('negocio_id', x.demo.id).maybeSingle()
     await admin.from('reservas_web_config').update({ marca: { ...normalizarMarca(cfg?.marca), logo_url: d.imagenUrl } }).eq('negocio_id', x.demo.id)
     await admin.from('negocios').update({ logo_url: d.imagenUrl }).eq('id', x.demo.id)
+  }
+  if (d.nombre !== undefined) {
+    // El nombre del negocio es el que muestra el WhatsApp del chat y el que encabeza el sitio de reservas.
+    const nuevo = String(d.nombre).replace(/\s+/g, ' ').trim().slice(0, 40)
+    if (!nuevo) return { ok: false, error: 'El nombre no puede quedar vacío.' }
+    const { data: ant } = await admin.from('negocios').select('nombre').eq('id', x.demo.id).single()
+    const viejo = String(ant?.nombre ?? '').replace(/ \(demo\)$/, '')
+    await admin.from('negocios').update({ nombre: nuevo }).eq('id', x.demo.id)
+    const { data: cfg } = await admin.from('reservas_web_config').select('subtitulo').eq('negocio_id', x.demo.id).maybeSingle()
+    const sub = typeof cfg?.subtitulo === 'string' && viejo && cfg.subtitulo.includes(viejo) ? cfg.subtitulo.split(viejo).join(nuevo) : cfg?.subtitulo ?? null
+    await admin.from('reservas_web_config').update({ titulo: nuevo, subtitulo: sub }).eq('negocio_id', x.demo.id)
   }
   revalidatePath('/', 'layout')
   return { ok: true }
@@ -180,11 +201,11 @@ export interface AvisoEstado { estado: string; texto: string | null }
 const AVISAN_PEDIDO: EstadoPedido[] = ['aceptado', 'preparando', 'listo', 'en_camino', 'entregado', 'cancelado']
 
 /** Aviso genérico de reserva: el CRM manda los datos y el bot arma el texto, así que cada local lo redacta a su manera; este es uno neutro. */
-function textoReserva(r: { numero: number; estado: string; cliente_nombre: string | null; fecha: string | null; hora: string | null; cantidad_personas: number | null; ubicacion: string | null; motivo_cancelacion: string | null }): string | null {
+function textoReserva(tolerancia: number | null, r: { numero: number; estado: string; cliente_nombre: string | null; fecha: string | null; hora: string | null; cantidad_personas: number | null; ubicacion: string | null; motivo_cancelacion: string | null }): string | null {
   const pila = (r.cliente_nombre ?? '').trim().split(/\s+/)[0]
   const nombre = pila ? pila.charAt(0).toUpperCase() + pila.slice(1).toLowerCase() : ''
   if (r.estado === 'confirmada') {
-    return [`✅ ¡Hola${nombre ? `, ${nombre}` : ''}! Tu reserva #${r.numero} está *confirmada*.`, '', ...(r.fecha ? [`📅 ${fechaLarga(r.fecha)}`] : []), ...(r.hora ? [`🕘 ${r.hora.slice(0, 5)} hs`] : []), ...(r.cantidad_personas ? [`👥 ${r.cantidad_personas} personas`] : []), ...(r.ubicacion ? [`📍 ${r.ubicacion}`] : []), '', '¡Te esperamos!'].join('\n')
+    return [`✅ ¡Hola${nombre ? `, ${nombre}` : ''}! Tu reserva #${r.numero} está *confirmada*.`, '', ...(r.fecha ? [`📅 ${fechaLarga(r.fecha)}`] : []), ...(r.hora ? [`🕘 ${r.hora.slice(0, 5)} hs`] : []), ...(r.cantidad_personas ? [`👥 ${r.cantidad_personas} personas`] : []), ...(r.ubicacion ? [`📍 ${r.ubicacion}`] : []), ...(tolerancia ? ['', `⏳ La tolerancia es de ${tolerancia} minutos.`] : []), '', '¡Te esperamos!'].join('\n')
   }
   if (r.estado === 'cancelada') {
     return `🔴 Tu reserva #${r.numero} fue *cancelada*.${r.motivo_cancelacion ? `
@@ -206,7 +227,7 @@ export async function avisosDeEstado(seguir: { reserva?: number | null; pedido?:
   const salida: { reserva?: AvisoEstado; pedido?: AvisoEstado; consulta?: AvisoEstado } = {}
   if (seguir.reserva) {
     const { data: r } = await admin.from('reservas').select('numero, estado, cliente_nombre, fecha, hora, cantidad_personas, ubicacion, motivo_cancelacion').eq('negocio_id', x.demo.id).eq('numero', seguir.reserva).is('eliminado_en', null).maybeSingle()
-    if (r) salida.reserva = { estado: r.estado as string, texto: textoReserva(r as Parameters<typeof textoReserva>[0]) }
+    if (r) salida.reserva = { estado: r.estado as string, texto: textoReserva(await toleranciaDemo(x.demo.id), r as Parameters<typeof textoReserva>[1]) }
   }
   if (seguir.consulta && /^[0-9a-f-]{36}$/i.test(seguir.consulta)) {
     const { data: c } = await admin.from('consultas_reclamos').select('estado, resolucion').eq('negocio_id', x.demo.id).eq('id', seguir.consulta).maybeSingle()
