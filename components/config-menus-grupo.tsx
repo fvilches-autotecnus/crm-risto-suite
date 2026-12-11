@@ -7,16 +7,20 @@ import { EstadoGuardado, useAutoGuardar } from '@/components/estado-guardado'
 
 /**
  * Menús para grupos: desde cuántas personas el sitio de reservas obliga a elegir un menú y la lista de menús (valen para todos los tipos de reserva).
+ * Cada menú puede ofrecerse solo en ciertos turnos y hay una aclaración general que el cliente ve arriba de los menús.
  * La elección queda anotada al principio de las observaciones de la reserva. Con la cantidad vacía o sin menús que se ofrezcan, no se pide nada. Se guarda solo.
  */
-export default function ConfigMenusGrupo({ desdeInicial, inicial }: { desdeInicial: number | null; inicial: MenuGrupoEntrada[] }) {
+export default function ConfigMenusGrupo({ desdeInicial, notaInicial, inicial, turnos }: { desdeInicial: number | null; notaInicial: string; inicial: MenuGrupoEntrada[]; /** Nombres de los turnos del sitio, para elegir en cuáles se ofrece cada menú. */ turnos: string[] }) {
   const [desde, setDesde] = useState(desdeInicial ? String(desdeInicial) : '')
+  const [nota, setNota] = useState(notaInicial)
   const [menus, setMenus] = useState<MenuGrupoEntrada[]>(inicial)
   const cambiar = (i: number, c: Partial<MenuGrupoEntrada>) => setMenus((ms) => ms.map((m, k) => (k === i ? { ...m, ...c } : m)))
   const mover = (i: number, d: -1 | 1) => setMenus((ms) => { const k = i + d; if (k < 0 || k >= ms.length) return ms; const c = [...ms]; [c[i], c[k]] = [c[k], c[i]]; return c })
-  const agregar = () => setMenus((ms) => [...ms, { id: crypto.randomUUID(), nombre: '', descripcion: '', precio: '', modo_precio: 'persona', activa: true }])
+  const agregar = () => setMenus((ms) => [...ms, { id: crypto.randomUUID(), nombre: '', descripcion: '', precio: '', modo_precio: 'persona', activa: true, turnos: [] }])
+  const mismo = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const alternarTurno = (i: number, t: string) => setMenus((ms) => ms.map((m, k) => (k !== i ? m : { ...m, turnos: m.turnos.some((x) => mismo(x, t)) ? m.turnos.filter((x) => !mismo(x, t)) : [...m.turnos, t] })))
   // un menú cuyo nombre todavía está vacío no se manda (así el guardado automático no marca error mientras se lo completa)
-  const { estado, error } = useAutoGuardar(JSON.stringify({ desde, menus }), () => guardarMenusGrupo({ desde, menus: menus.filter((m) => m.nombre.trim() !== '') }))
+  const { estado, error } = useAutoGuardar(JSON.stringify({ desde, nota, menus }), () => guardarMenusGrupo({ desde, nota, menus: menus.filter((m) => m.nombre.trim() !== '') }))
   const activos = menus.filter((m) => m.activa && m.nombre.trim()).length
   const n = Number(desde)
   const encendido = desde.trim() !== '' && n >= 2 && activos > 0
@@ -36,6 +40,11 @@ export default function ConfigMenusGrupo({ desdeInicial, inicial }: { desdeInici
           {encendido ? `Activo: desde ${n} personas el cliente elige entre ${activos} menú${activos === 1 ? '' : 's'}.` : desde.trim() !== '' && n < 2 ? 'La cantidad tiene que ser 2 o más.' : desde.trim() !== '' && activos === 0 ? 'Todavía no se pide: falta al menos un menú activo.' : 'Apagado: no se pide menú a ningún grupo.'}
         </p>
       </div>
+      <div>
+        <label className="label" htmlFor="mg_nota">Aclaración general (opcional)</label>
+        <textarea id="mg_nota" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} rows={2} placeholder="Ej. Los menús no incluyen bebidas." className="input w-full" />
+        <p className="mt-1 text-xs text-rs-muted">El cliente la ve arriba de los menús.</p>
+      </div>
       {menus.map((m, i) => (
         <div key={m.id} className="space-y-2 rounded-md border border-rs-border/60 bg-rs-card/60 p-3" data-menu-grupo={i}>
           <div className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr]">
@@ -45,6 +54,15 @@ export default function ConfigMenusGrupo({ desdeInicial, inicial }: { desdeInici
               <select id={`mgm_${m.id}`} value={m.modo_precio} onChange={(e) => cambiar(i, { modo_precio: e.target.value as MenuGrupoEntrada['modo_precio'] })} className="input w-full"><option value="persona">Por persona</option><option value="reserva">Por reserva</option></select></div>
           </div>
           <div><label className="label" htmlFor={`mgd_${m.id}`}>Qué incluye</label><textarea id={`mgd_${m.id}`} value={m.descripcion} onChange={(e) => cambiar(i, { descripcion: e.target.value })} maxLength={400} rows={2} placeholder="Ej. Entrada, parrilla para compartir, postre y bebida." className="input w-full" /></div>
+          {turnos.length > 0 && (
+            <fieldset>
+              <legend className="label">Turnos en los que se ofrece</legend>
+              <div className="flex flex-wrap items-center gap-2">
+                {turnos.map((t) => { const on = m.turnos.some((x) => mismo(x, t)); return <button key={t} type="button" onClick={() => alternarTurno(i, t)} aria-pressed={on} className={'btn btn-sm ' + (on ? 'btn-primary' : '')}>{t}</button> })}
+                <span className="text-xs text-rs-muted">{m.turnos.length === 0 ? 'Sin marcar ninguno: se ofrece en todos.' : 'Solo en los marcados.'}</span>
+              </div>
+            </fieldset>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={m.activa} onChange={(e) => cambiar(i, { activa: e.target.checked })} className="h-4 w-4 accent-[#c8e62b]" />Se ofrece</label>
             <div className="flex gap-1.5">

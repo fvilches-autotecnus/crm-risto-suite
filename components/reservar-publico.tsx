@@ -130,10 +130,6 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
   const promoElegida = promos.find((p) => p.id === opcion) ?? null
   const textoPromo = (p: PromoWeb) => (p.precio === null ? null : `${textoPrecioPromo({ precio: p.precio, modo_precio: p.modo })}${p.modo === 'persona' ? ` · $ ${(totalPromo({ precio: p.precio, modo_precio: p.modo }, personas) ?? 0).toLocaleString('es-AR')} para ${personas}` : ''}`)
   useEffect(() => { setOpcion('') }, [tipo])
-  // menú de grupo: desde cierta cantidad de personas hay que elegir uno (el local lo fija en Configuración)
-  const [menu, setMenu] = useState('')
-  const pideMenu = !!cfg.menu_grupo_desde && personas >= cfg.menu_grupo_desde && menus.length > 0
-  const menuElegido = pideMenu ? menus.find((m) => m.id === menu) ?? null : null
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     setCampana(limpiarCampana(q.get('c')))
@@ -150,6 +146,11 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
   const [hora, setHora] = useState('')
   // los shows del día elegido (cada uno dice dónde es); si el show es de ciertos turnos y el cliente ya eligió un horario de otro turno, no se le avisa
   const turnoElegido = hora ? (slots?.find((x) => x.hora === hora)?.turno ?? turnos.find((t) => t.horas.includes(hora))?.nombre ?? null) : null
+  // menú de grupo: desde cierta cantidad de personas hay que elegir uno de los que se ofrecen en el turno del horario elegido (por eso aparece después del horario)
+  const [menu, setMenu] = useState('')
+  const menusDelTurno = menus.filter((m) => showEnTurno(m.turnos, turnoElegido))
+  const pideMenu = !!hora && !!cfg.menu_grupo_desde && personas >= cfg.menu_grupo_desde && menusDelTurno.length > 0
+  const menuElegido = pideMenu ? menusDelTurno.find((m) => m.id === menu) ?? null : null
   const showsDelDia = useMemo(() => shows.filter((s) => s.fecha === fecha && showEnTurno(s.turnos, turnoElegido)), [shows, fecha, turnoElegido])
   const [modo, setModo] = useState<'elegir' | 'asesor' | null>(puedeElegir ? null : 'asesor')
   const [plano, setPlano] = useState<{ salones: SalonWeb[]; mesas: MesaWeb[] } | null>(null)
@@ -453,23 +454,6 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
               )}
             </div>
           )}
-          {pideMenu && (
-            <div data-menus-grupo>
-              <span className="label">{tr('Elegí el menú del grupo')}</span>
-              <p className="mb-2 text-xs text-rs-muted">{tr(`Para grupos de ${cfg.menu_grupo_desde} o más personas hay que elegir un menú.`)}</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {menus.map((m) => (
-                  <button key={m.id} type="button" onClick={() => setMenu(m.id)} aria-pressed={menu === m.id} data-menu={m.nombre}
-                    className={'rounded-rs-lg border p-3 text-left transition ' + (menu === m.id ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}>
-                    <span className="block font-semibold">{m.nombre}</span>
-                    {m.descripcion && <span className="mt-0.5 block whitespace-pre-line text-xs text-rs-muted">{m.descripcion}</span>}
-                    <span className="mt-1 block text-sm font-semibold text-rs-lime">{m.precio === null ? 'Precio a consultar' : textoPromo({ ...m, descripcion: null } as PromoWeb)}</span>
-                  </button>
-                ))}
-              </div>
-              {!menuElegido && <p role="status" className="mt-1.5 text-xs text-rs-warn">{tr('Elegí un menú para seguir con la reserva.')}</p>}
-            </div>
-          )}
           <div>
             <span className="label">Horario</span>
             {cargandoSlots && !slots ? <p className="text-sm text-rs-muted">Buscando horarios…</p> : errorSlots ? <p role="alert" className="text-sm text-rs-danger">{errorSlots}</p> : (
@@ -486,6 +470,24 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
               </>
             )}
           </div>
+          {pideMenu && (
+            <div data-menus-grupo>
+              <span className="label">{tr('Elegí el menú del grupo')}</span>
+              <p className="mb-2 text-xs text-rs-muted">{tr(`Para grupos de ${cfg.menu_grupo_desde} o más personas hay que elegir un menú.`)}</p>
+              {cfg.menu_grupo_nota && <p data-nota-menus className="mb-2 whitespace-pre-line rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{cfg.menu_grupo_nota}</p>}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {menusDelTurno.map((m) => (
+                  <button key={m.id} type="button" onClick={() => setMenu(m.id)} aria-pressed={menu === m.id} data-menu={m.nombre}
+                    className={'rounded-rs-lg border p-3 text-left transition ' + (menu === m.id ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}>
+                    <span className="block font-semibold">{m.nombre}</span>
+                    {m.descripcion && <span className="mt-0.5 block whitespace-pre-line text-xs text-rs-muted">{m.descripcion}</span>}
+                    <span className="mt-1 block text-sm font-semibold text-rs-lime">{textoPrecioPromo({ precio: m.precio, modo_precio: m.modo })}</span>
+                  </button>
+                ))}
+              </div>
+              {!menuElegido && <p role="status" className="mt-1.5 text-xs text-rs-warn">{tr('Elegí un menú para seguir con la reserva.')}</p>}
+            </div>
+          )}
         </section>
         )}
 

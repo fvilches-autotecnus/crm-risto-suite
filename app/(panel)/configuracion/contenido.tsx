@@ -136,7 +136,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
   let cfgRes: ConfigReservas | null = null
   if (mods.reservas && ctx.puedeAdministrar) {
     const [{ data: c }, { data: ts }, { data: hs }] = await Promise.all([
-      supabase.from('reservas_web_config').select('activo, elegir_mesa, sin_whatsapp, tipos, horarios, dias_adelante, horas_anticipacion, personas_min, personas_max, personas_sin_reserva, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, validez_horas, max_mesas, cualquier_ubicacion, ubicacion_automatica, texto_cualquier_ubicacion, pedir_cumple, horarios_dias, turnos, escasez_modo, escasez_umbral, escasez_texto, marca, tolerancia_min, menu_grupo_desde').eq('negocio_id', negocio.id).maybeSingle(),
+      supabase.from('reservas_web_config').select('activo, elegir_mesa, sin_whatsapp, tipos, horarios, dias_adelante, horas_anticipacion, personas_min, personas_max, personas_sin_reserva, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, validez_horas, max_mesas, cualquier_ubicacion, ubicacion_automatica, texto_cualquier_ubicacion, pedir_cumple, horarios_dias, turnos, escasez_modo, escasez_umbral, escasez_texto, marca, tolerancia_min, menu_grupo_desde, menu_grupo_nota').eq('negocio_id', negocio.id).maybeSingle(),
       supabase.from('reservas').select('tipo_reserva').eq('negocio_id', negocio.id).limit(10000),
       supabase.from('reservas').select('hora').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', sumarDias(hoy, -120)).lte('fecha', hoy).not('hora', 'is', null).limit(10000),
     ])
@@ -205,8 +205,8 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     }
     // menús para grupos (valen para todo el negocio; no dependen del módulo de promos)
     if (!sedeAmb) {
-      const { data: mg } = await supabase.from('reserva_menus_grupo').select('id, nombre, descripcion, precio, modo_precio, activa').eq('negocio_id', negocio.id).order('orden')
-      menusGrupo = (mg ?? []).map((m) => ({ id: m.id as string, nombre: m.nombre as string, descripcion: (m.descripcion as string | null) ?? '', precio: m.precio === null ? '' : String(Number(m.precio)).replace('.', ','), modo_precio: m.modo_precio as 'persona' | 'reserva', activa: m.activa as boolean }))
+      const { data: mg } = await supabase.from('reserva_menus_grupo').select('id, nombre, descripcion, precio, modo_precio, activa, turnos').eq('negocio_id', negocio.id).order('orden')
+      menusGrupo = (mg ?? []).map((m) => ({ id: m.id as string, nombre: m.nombre as string, descripcion: (m.descripcion as string | null) ?? '', precio: m.precio === null ? '' : String(Number(m.precio)).replace('.', ','), modo_precio: m.modo_precio as 'persona' | 'reserva', activa: m.activa as boolean, turnos: (m.turnos as string[] | null) ?? [] }))
     }
     const cuenta: Record<string, number> = {}
     for (const h of hs ?? []) { const k = String(h.hora).slice(0, 5); cuenta[k] = (cuenta[k] ?? 0) + 1 }
@@ -335,7 +335,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
           <Seccion id="tipos" i={n++} titulo="Tipos de reserva" texto="Los tipos que se ofrecen al cargar una reserva y en el sitio de reservas (Común, Cumpleaños, Cena show…). Cambiás el nombre, el orden y cuáles están activos.">
             <div className="mt-3">{sedeAmb ? <ConfigTiposSede key={sedeAmb.id} sedeId={sedeAmb.id} base={filasTipos.filter((t) => !t.sinConfigurar && (t.activo || t.usos === 0))}   /* los desactivados con reservas (historial) no se muestran por sede */ overrides={ovSede?.tipos ?? {}} hoy={hoy} turnos={nombresTurnosSede} /> : <ConfigTiposReserva inicial={filasTipos} hoy={hoy} turnos={nombresTurnosNegocio} />}</div>
             {!sedeAmb && promosTipos.length > 0 && <ConfigPromosReserva inicial={promosTipos} />}
-            {!sedeAmb && <ConfigMenusGrupo desdeInicial={(webCfg as { menu_grupo_desde?: number | null } | null)?.menu_grupo_desde ?? null} inicial={menusGrupo} />}
+            {!sedeAmb && <ConfigMenusGrupo desdeInicial={(webCfg as { menu_grupo_desde?: number | null } | null)?.menu_grupo_desde ?? null} notaInicial={(webCfg as { menu_grupo_nota?: string | null } | null)?.menu_grupo_nota ?? ''} inicial={menusGrupo} turnos={[...new Map([...nombresTurnosNegocio, ...sedesWeb.flatMap((x) => (x.turnos ?? []).map((t) => t.nombre))].map((t) => [t.toLowerCase(), t])).values()]} />}
           </Seccion>
         )}
 

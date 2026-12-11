@@ -6,6 +6,7 @@ import { after } from 'next/server'
 import { getContexto } from '@/lib/context'
 import { falloAlcance } from '@/lib/config-tecnica'
 import type { ModoPrecio } from '@/lib/promos'
+import { limpiarTurnosShow } from '@/lib/shows'
 import type { ActionResult } from './actions'
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
@@ -98,13 +99,13 @@ export async function guardarPromosReserva(tipos: PromosTipoEntrada[]): Promise<
   return { ok: true }
 }
 
-export interface MenuGrupoEntrada { id: string; nombre: string; descripcion: string; precio: string; modo_precio: ModoPrecio; activa: boolean }
+export interface MenuGrupoEntrada { id: string; nombre: string; descripcion: string; precio: string; modo_precio: ModoPrecio; activa: boolean; /** Turnos en los que se ofrece (vacío = en todos). */ turnos: string[] }
 
 /**
- * Guarda los menús para grupos: desde cuántas personas se pide (vacío = apagado) y la lista de menús. Se guarda solo mientras se edita.
+ * Guarda los menús para grupos: desde cuántas personas se pide (vacío = apagado), la aclaración general y la lista de menús con sus turnos. Se guarda solo mientras se edita.
  * Los menús que ya no están en la lista se borran; lo ya reservado conserva el menú anotado en sus observaciones.
  */
-export async function guardarMenusGrupo(d: { desde: string; menus: MenuGrupoEntrada[] }): Promise<ActionResult> {
+export async function guardarMenusGrupo(d: { desde: string; nota: string; menus: MenuGrupoEntrada[] }): Promise<ActionResult> {
   const ctx = await getContexto()
   if (!ctx.modulosActivos.reservas) return fail('Este negocio no tiene reservas')
   if (!ctx.puedeAdministrar) return fail('Solo dueños y administradores pueden cambiar los menús')
@@ -114,8 +115,10 @@ export async function guardarMenusGrupo(d: { desde: string; menus: MenuGrupoEntr
   const txt = String(d.desde ?? '').trim()
   const desde = txt === '' ? null : Number(txt)
   if (desde !== null && (!Number.isInteger(desde) || desde < 2 || desde > 500)) return fail('La cantidad de personas tiene que estar entre 2 y 500')
+  const nota = String(d.nota ?? '').trim()
+  if (nota.length > 500) return fail('La aclaración puede tener hasta 500 letras')
   const vistos = new Set<string>()
-  const filas: { id: string; negocio_id: string; nombre: string; descripcion: string | null; precio: number | null; modo_precio: ModoPrecio; activa: boolean; orden: number }[] = []
+  const filas: { id: string; negocio_id: string; nombre: string; descripcion: string | null; precio: number | null; modo_precio: ModoPrecio; activa: boolean; orden: number; turnos: string[] | null }[] = []
   for (const [i, m] of menus.entries()) {
     const nombre = String(m.nombre ?? '').trim()
     if (!UUID.test(String(m.id))) return fail('Hay un menú con un dato no válido')
@@ -126,7 +129,8 @@ export async function guardarMenusGrupo(d: { desde: string; menus: MenuGrupoEntr
     const precio = leerPrecio(m.precio)
     if (Number.isNaN(precio)) return fail(`El precio de “${nombre}” no es válido (ej. 25000)`)
     if (m.modo_precio !== 'persona' && m.modo_precio !== 'reserva') return fail(`El precio de “${nombre}” tiene que ser por persona o por reserva`)
-    filas.push({ id: m.id, negocio_id: ctx.negocio.id, nombre, descripcion: String(m.descripcion ?? '').trim() || null, precio, modo_precio: m.modo_precio, activa: !!m.activa, orden: i })
+    const turnos = limpiarTurnosShow(Array.isArray(m.turnos) ? m.turnos : [])
+    filas.push({ id: m.id, negocio_id: ctx.negocio.id, nombre, descripcion: String(m.descripcion ?? '').trim() || null, precio, modo_precio: m.modo_precio, activa: !!m.activa, orden: i, turnos: turnos.length ? turnos : null })
   }
   // los menús que ya no están en la lista
   let q = ctx.supabase.from('reserva_menus_grupo').delete().eq('negocio_id', ctx.negocio.id)
@@ -137,8 +141,8 @@ export async function guardarMenusGrupo(d: { desde: string; menus: MenuGrupoEntr
     const { error } = await ctx.supabase.from('reserva_menus_grupo').upsert(filas, { onConflict: 'id' })
     if (error) return fail('No se pudieron guardar los menús')
   }
-  const { error: ec } = await ctx.supabase.from('reservas_web_config').update({ menu_grupo_desde: desde }).eq('negocio_id', ctx.negocio.id)
-  if (ec) return fail('No se pudo guardar la cantidad de personas')
+  const { error: ec } = await ctx.supabase.from('reservas_web_config').update({ menu_grupo_desde: desde, menu_grupo_nota: nota || null }).eq('negocio_id', ctx.negocio.id)
+  if (ec) return fail('No se pudo guardar la cantidad de personas o la aclaración')
   const slug = ctx.negocio.slug
   after(() => revalidatePath(`/reservar/${slug}`))
   return { ok: true }
