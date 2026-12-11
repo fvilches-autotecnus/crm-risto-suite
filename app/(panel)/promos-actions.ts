@@ -97,3 +97,49 @@ export async function guardarPromosReserva(tipos: PromosTipoEntrada[]): Promise<
   after(() => revalidatePath(`/reservar/${slug}`))
   return { ok: true }
 }
+
+export interface MenuGrupoEntrada { id: string; nombre: string; descripcion: string; precio: string; modo_precio: ModoPrecio; activa: boolean }
+
+/**
+ * Guarda los menús para grupos: desde cuántas personas se pide (vacío = apagado) y la lista de menús. Se guarda solo mientras se edita.
+ * Los menús que ya no están en la lista se borran; lo ya reservado conserva el menú anotado en sus observaciones.
+ */
+export async function guardarMenusGrupo(d: { desde: string; menus: MenuGrupoEntrada[] }): Promise<ActionResult> {
+  const ctx = await getContexto()
+  if (!ctx.modulosActivos.reservas) return fail('Este negocio no tiene reservas')
+  if (!ctx.puedeAdministrar) return fail('Solo dueños y administradores pueden cambiar los menús')
+  { const e = falloAlcance(ctx); if (e) return fail(e) }
+  const menus = Array.isArray(d?.menus) ? d.menus : null
+  if (!menus || menus.length > 12) return fail('Hasta 12 menús')
+  const txt = String(d.desde ?? '').trim()
+  const desde = txt === '' ? null : Number(txt)
+  if (desde !== null && (!Number.isInteger(desde) || desde < 2 || desde > 500)) return fail('La cantidad de personas tiene que estar entre 2 y 500')
+  const vistos = new Set<string>()
+  const filas: { id: string; negocio_id: string; nombre: string; descripcion: string | null; precio: number | null; modo_precio: ModoPrecio; activa: boolean; orden: number }[] = []
+  for (const [i, m] of menus.entries()) {
+    const nombre = String(m.nombre ?? '').trim()
+    if (!UUID.test(String(m.id))) return fail('Hay un menú con un dato no válido')
+    if (vistos.has(m.id)) return fail('Hay un menú repetido')
+    vistos.add(m.id)
+    if (nombre.length < 1 || nombre.length > 60) return fail('Cada menú necesita un nombre (hasta 60 letras)')
+    if (String(m.descripcion ?? '').length > 400) return fail(`La descripción de “${nombre}” puede tener hasta 400 letras`)
+    const precio = leerPrecio(m.precio)
+    if (Number.isNaN(precio)) return fail(`El precio de “${nombre}” no es válido (ej. 25000)`)
+    if (m.modo_precio !== 'persona' && m.modo_precio !== 'reserva') return fail(`El precio de “${nombre}” tiene que ser por persona o por reserva`)
+    filas.push({ id: m.id, negocio_id: ctx.negocio.id, nombre, descripcion: String(m.descripcion ?? '').trim() || null, precio, modo_precio: m.modo_precio, activa: !!m.activa, orden: i })
+  }
+  // los menús que ya no están en la lista
+  let q = ctx.supabase.from('reserva_menus_grupo').delete().eq('negocio_id', ctx.negocio.id)
+  if (filas.length) q = q.not('id', 'in', `(${filas.map((f) => f.id).join(',')})`)
+  const { error: ed } = await q
+  if (ed) return fail('No se pudo quitar un menú')
+  if (filas.length) {
+    const { error } = await ctx.supabase.from('reserva_menus_grupo').upsert(filas, { onConflict: 'id' })
+    if (error) return fail('No se pudieron guardar los menús')
+  }
+  const { error: ec } = await ctx.supabase.from('reservas_web_config').update({ menu_grupo_desde: desde }).eq('negocio_id', ctx.negocio.id)
+  if (ec) return fail('No se pudo guardar la cantidad de personas')
+  const slug = ctx.negocio.slug
+  after(() => revalidatePath(`/reservar/${slug}`))
+  return { ok: true }
+}

@@ -13,7 +13,7 @@ import { urlImagen } from '@/lib/carta'
 import type { ShowWeb } from '@/lib/shows'
 import { estiloFuente } from '@/lib/fuentes-marca'
 import { createAdminClient } from '@/lib/supabase/server'
-import type { PromoWeb, SedeWeb, TipoWeb } from './actions'
+import type { MenuGrupoWeb, PromoWeb, SedeWeb, TipoWeb } from './actions'
 
 const esComodin = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().startsWith('cualquier')
 
@@ -59,6 +59,9 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
   const { data: espDb } = promosActivo && (opsDb ?? []).length ? await admin.from('reserva_opcion_precios').select('opcion_id, fecha_desde, fecha_hasta, precio, precio_tachado, motivo').eq('negocio_id', negocio.id).gte('fecha_hasta', hoyEn(negocio.zona_horaria as string | undefined)).order('fecha_desde') : { data: [] as { opcion_id: string; fecha_desde: string; fecha_hasta: string; precio: number; precio_tachado: number | null; motivo: string | null }[] }
   const promosDe = (clave: string): PromoWeb[] => (opsDb ?? []).filter((o) => o.tipo_clave === clave).map((o) => ({ especiales: (espDb ?? []).filter((e) => e.opcion_id === o.id).map((e) => ({ desde: e.fecha_desde as string, hasta: e.fecha_hasta as string, precio: Number(e.precio), tachado: e.precio_tachado === null ? null : Number(e.precio_tachado), motivo: (e.motivo as string | null) ?? null })), id: o.id as string, nombre: o.nombre as string, descripcion: (o.descripcion as string | null) ?? null, precio: o.precio === null ? null : Number(o.precio), modo: o.modo_precio as 'persona' | 'reserva' }))
   if (!cfg?.activo) notFound()
+  // menús de grupo: solo si el local fijó desde cuántas personas se piden
+  const { data: menusDb } = Number(cfg.menu_grupo_desde) > 0 ? await admin.from('reserva_menus_grupo').select('id, nombre, descripcion, precio, modo_precio').eq('negocio_id', negocio.id).eq('activa', true).order('orden') : { data: [] as { id: string; nombre: string; descripcion: string | null; precio: number | null; modo_precio: 'persona' | 'reserva' }[] }
+  const menus: MenuGrupoWeb[] = (menusDb ?? []).map((m) => ({ id: m.id as string, nombre: m.nombre as string, descripcion: (m.descripcion as string | null) ?? null, precio: m.precio === null ? null : Number(m.precio), modo: m.modo_precio as 'persona' | 'reserva' }))
   // shows del local (módulo "Shows"): si el día que elige el cliente tiene uno, el sitio le muestra su foto y su información
   let showsWeb: ShowWeb[] = []
   if (resolverModulos(negocio.modulos).shows) {
@@ -124,7 +127,7 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
     <div style={estiloFuente(marca.fuente)}>
     {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
     <ReservarPublico demo={slugNegocio === SLUG_DEMO} slug={slugNegocio} listaEspera={resolverModulos(negocio.modulos).lista_espera} sinWhatsappNegocio={sinWaNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} redirecciones={redirecciones} hermanas={hermanas} selectorSutil={(negocio.modulos as Record<string, unknown> | null)?.sede_selector === 'sutil'} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}}
-      cfg={cfgSitio(cfg)}
+      menus={menus} cfg={cfgSitio(cfg)}
       hoy={hoyEn(negocio.zona_horaria as string)} whatsapp={String(negocio.whatsapp_nro ?? '')} variante={varianteDe(negocio.zona_horaria as string)} />
     </div>
   )

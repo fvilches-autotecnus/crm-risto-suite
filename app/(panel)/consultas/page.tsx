@@ -8,7 +8,9 @@ import Paginacion from '@/components/paginacion'
 import ResumenIA from '@/components/resumen-ia'
 import { EstadoVacio } from '@/components/ui'
 import { getContexto } from '@/lib/context'
-import { fechaHoraLarga } from '@/lib/fechas'
+import FiltroFechas from '@/components/filtro-fechas'
+import { fechaHoraLarga, finDiaEn, hoyEn, inicioDiaEn, sumarDias } from '@/lib/fechas'
+import { leerRango, rotuloRango } from '@/lib/periodo'
 import { numPagina, paginar } from '@/lib/paginacion'
 import ConsultaAcciones from './acciones'
 import { resumirConsultas } from '../ia-actions'
@@ -26,7 +28,10 @@ const ORDENES = [
 const COLUMNAS_ORDEN: Record<string, string[]> = { alta: ['creado_en'], tipo: ['tipo', 'creado_en'], telefono: ['telefono', 'creado_en'], mensaje: ['mensaje', 'creado_en'] }
 const ORDENES_VALIDOS = ambos('alta', 'tipo', 'telefono', 'mensaje')
 
-export default async function ConsultasYReclamosPage({ searchParams }: { searchParams: Promise<{ pagina?: string; estado?: string; tipo?: string; q?: string; orden?: string }> }) {
+const DIAS_POR_DEFECTO = 7
+const DIAS_VALIDOS = [7, 14, 30, 90]
+
+export default async function ConsultasYReclamosPage({ searchParams }: { searchParams: Promise<{ pagina?: string; estado?: string; tipo?: string; q?: string; orden?: string; dias?: string; desde?: string; hasta?: string }> }) {
   const ctx = await getContexto()
   if (!ctx.modulosActivos.consultas) redirect('/')
   const { supabase, negocio, sede } = ctx
@@ -36,8 +41,19 @@ export default async function ConsultasYReclamosPage({ searchParams }: { searchP
   const orden = leerOrden(sp.orden, ORDENES_VALIDOS, 'alta_desc')
   const q = (sp.q ?? '').trim().replace(/[,()%*]/g, ' ')
 
+  // Período: por defecto los últimos 7 días; también 14/30/90, todo el historial o un rango de fechas
+  const hoy = hoyEn(negocio.zona_horaria)
+  const rango = leerRango(sp, hoy)
+  const todo = !rango && sp.dias === 'todo'
+  const dias = DIAS_VALIDOS.includes(Number(sp.dias)) ? Number(sp.dias) : DIAS_POR_DEFECTO
+  const desde = todo ? null : rango?.desde ?? sumarDias(hoy, -(dias - 1))
+  const hasta = todo ? null : rango?.hasta ?? hoy
+  const periodoUrl: Record<string, string> = todo ? { dias: 'todo' } : rango ? { desde: rango.desde, hasta: rango.hasta } : dias !== DIAS_POR_DEFECTO ? { dias: String(dias) } : {}
+  const rotuloPeriodo = todo ? 'todo el historial' : rango ? rotuloRango(rango) : `últimos ${dias} días`
+
   let cq = supabase.from('consultas_reclamos').select('id, telefono, mensaje, estado, tipo, creado_en').eq('negocio_id', negocio.id)
   if (sede) cq = cq.eq('sucursal_id', sede.id)
+  if (desde && hasta) cq = cq.gte('creado_en', inicioDiaEn(desde, negocio.zona_horaria)).lte('creado_en', finDiaEn(hasta, negocio.zona_horaria))
   if (q) cq = cq.or(`telefono.ilike.%${q}%,mensaje.ilike.%${q}%`)
   const { data } = await ordenarPor(cq, orden, COLUMNAS_ORDEN).limit(10000)
   const todas = data ?? []
@@ -52,7 +68,7 @@ export default async function ConsultasYReclamosPage({ searchParams }: { searchP
   const lista = pg.items
 
   const url = (cambios: Record<string, string>) => {
-    const p = new URLSearchParams({ estado, tipo, ...(q ? { q } : {}), ...(orden !== 'alta_desc' ? { orden } : {}), ...cambios })
+    const p = new URLSearchParams({ estado, tipo, ...(q ? { q } : {}), ...(orden !== 'alta_desc' ? { orden } : {}), ...periodoUrl, ...cambios })
     return `/consultas?${p.toString()}`
   }
   const badge = (t: string) => <span className={'badge ' + (t === 'reclamo' ? 'bg-rs-danger/15 text-rs-danger' : 'bg-rs-lav/15 text-rs-lav')}>{t === 'reclamo' ? 'Reclamo' : 'Consulta'}</span>
@@ -64,20 +80,22 @@ export default async function ConsultasYReclamosPage({ searchParams }: { searchP
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="animate-fade-up">
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl"><MessageCircleQuestion className="text-rs-lime" size={22} />Consultas y reclamos</h1>
-          <p className="text-sm text-rs-muted">Lo que escriben los clientes y hay que responder o resolver</p>
+          <p className="text-sm text-rs-muted">Lo que escriben los clientes y hay que responder o resolver · {rotuloPeriodo}</p>
         </div>
-        <ResumenIA key={JSON.stringify({ estado, tipo, q })} titulo="Resumen de consultas y reclamos con IA" pista="Resume las consultas y reclamos que ves con los filtros actuales" generar={resumirConsultas.bind(null, { estado, tipo, q })} />
+        <ResumenIA key={JSON.stringify({ estado, tipo, q, desde, hasta })} titulo="Resumen de consultas y reclamos con IA" pista="Resume las consultas y reclamos que ves con los filtros actuales" generar={resumirConsultas.bind(null, { estado, tipo, q, desde: desde ?? undefined, hasta: hasta ?? undefined })} />
       </div>
 
       <div className="card space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <form className="relative min-w-[220px] flex-1">
             <input type="hidden" name="estado" value={estado} /><input type="hidden" name="tipo" value={tipo} />
+            {Object.entries(periodoUrl).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-rs-muted" />
             <input name="q" defaultValue={q} placeholder="Buscar por teléfono o mensaje" className="input w-full pl-9" />
           </form>
           <OrdenSelect opciones={ORDENES} />
         </div>
+        <FiltroFechas key={`${desde}|${hasta}|${todo}`} dias={dias} todo={todo} desde={rango?.desde} hasta={rango?.hasta} hoy={hoy} porDefecto={DIAS_POR_DEFECTO} />
         <div className="flex flex-wrap items-center gap-2">
           <span className="label mb-0 mr-1 w-14 shrink-0">Estado</span>
           {ESTADOS.map((e) => <Link key={e.v} href={url({ estado: e.v })} className={'btn btn-sm ' + (estado === e.v ? 'btn-primary' : '')}>{e.l} <span className="opacity-70">{porEstado(e.v)}</span></Link>)}

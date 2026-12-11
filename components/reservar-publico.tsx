@@ -24,7 +24,7 @@ import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
 import { conCodigo, type CodigoError } from '@/lib/codigos-error'
 import { tipoDisponibleEn } from '@/lib/tipos-disponibilidad'
-import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
+import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type MenuGrupoWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
 import AnotarseEspera from '@/components/espera-anotarse'
 
 type Cfg = Props['cfg']
@@ -32,6 +32,8 @@ interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: s
 interface Props {
   slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; /** Solo en un sitio de una sede: las otras sedes del grupo y su sitio (el paso 1 las ofrece, con la sede actual ya elegida). */ hermanas?: { nombre: string; url: string; direccion?: string }[]; /** Paso "¿En qué sede?" en versión discreta (en vez de tarjetas). */ selectorSutil?: boolean; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
   cfg: CfgSitio; hoy: string; whatsapp: string
+  /** Menús de grupo que se ofrecen (solo si cfg.menu_grupo_desde está fijado). */
+  menus?: MenuGrupoWeb[]
   /** Negocio sin sedes que toma reservas sin WhatsApp (el de la sede manda cuando hay sedes). */
   sinWhatsappNegocio?: boolean
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
@@ -83,7 +85,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false, demo = false }: Props) {
+export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false, demo = false }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -128,6 +130,10 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
   const promoElegida = promos.find((p) => p.id === opcion) ?? null
   const textoPromo = (p: PromoWeb) => (p.precio === null ? null : `${textoPrecioPromo({ precio: p.precio, modo_precio: p.modo })}${p.modo === 'persona' ? ` · $ ${(totalPromo({ precio: p.precio, modo_precio: p.modo }, personas) ?? 0).toLocaleString('es-AR')} para ${personas}` : ''}`)
   useEffect(() => { setOpcion('') }, [tipo])
+  // menú de grupo: desde cierta cantidad de personas hay que elegir uno (el local lo fija en Configuración)
+  const [menu, setMenu] = useState('')
+  const pideMenu = !!cfg.menu_grupo_desde && personas >= cfg.menu_grupo_desde && menus.length > 0
+  const menuElegido = pideMenu ? menus.find((m) => m.id === menu) ?? null : null
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     setCampana(limpiarCampana(q.get('c')))
@@ -246,7 +252,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
     window.parent.postMessage({ tipo: 'rs-demo-whatsapp', texto: new URL(url).searchParams.get('text') ?? '' }, window.location.origin)
     return true
   }
-  const listoParaDatos = !!hora && (promos.length === 0 || !!promoElegida) && (cualquiera || modo === 'asesor' || (modo === 'elegir' && seleccionValida))
+  const listoParaDatos = !!hora && (promos.length === 0 || !!promoElegida) && (!pideMenu || !!menuElegido) && (cualquiera || modo === 'asesor' || (modo === 'elegir' && seleccionValida))
   const enviar = (e: React.FormEvent) => {
     e.preventDefault(); if (enviando) return; setError(null)
     if (!!form.cumple_dia !== !!form.cumple_mes) { setError(tr('Completá el día y el mes del cumpleaños, o dejá los dos vacíos.')); return }
@@ -255,7 +261,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
       // Si el envío no responde (mala conexión) o falla, el botón no queda en "Guardando…" para siempre: se avisa y se puede tocar de nuevo con los datos cargados.
       let r: ResultadoReserva | { tecnico: CodigoError }
       try {
-        r = await enviarSolicitud(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
+        r = await enviarSolicitud(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', menu: menuElegido?.id ?? '', campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
       } finally { setEnviando(false) }
       if ('tecnico' in r) { setError(conCodigo('No pudimos guardar tu reserva. Revisá tu conexión y tocá de nuevo el botón.', r.tecnico)); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
       if (r.ok) {
@@ -447,6 +453,23 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
               )}
             </div>
           )}
+          {pideMenu && (
+            <div data-menus-grupo>
+              <span className="label">{tr('Elegí el menú del grupo')}</span>
+              <p className="mb-2 text-xs text-rs-muted">{tr(`Para grupos de ${cfg.menu_grupo_desde} o más personas hay que elegir un menú.`)}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {menus.map((m) => (
+                  <button key={m.id} type="button" onClick={() => setMenu(m.id)} aria-pressed={menu === m.id} data-menu={m.nombre}
+                    className={'rounded-rs-lg border p-3 text-left transition ' + (menu === m.id ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}>
+                    <span className="block font-semibold">{m.nombre}</span>
+                    {m.descripcion && <span className="mt-0.5 block whitespace-pre-line text-xs text-rs-muted">{m.descripcion}</span>}
+                    <span className="mt-1 block text-sm font-semibold text-rs-lime">{m.precio === null ? 'Precio a consultar' : textoPromo({ ...m, descripcion: null } as PromoWeb)}</span>
+                  </button>
+                ))}
+              </div>
+              {!menuElegido && <p role="status" className="mt-1.5 text-xs text-rs-warn">{tr('Elegí un menú para seguir con la reserva.')}</p>}
+            </div>
+          )}
           <div>
             <span className="label">Horario</span>
             {cargandoSlots && !slots ? <p className="text-sm text-rs-muted">Buscando horarios…</p> : errorSlots ? <p role="alert" className="text-sm text-rs-danger">{errorSlots}</p> : (
@@ -529,7 +552,7 @@ export default function ReservarPublico({ sinWhatsappNegocio = false, slug, nomb
               )}
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuando(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
+              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuando(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{menuElegido ? ` · ${menuElegido.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
               <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
               <p className="text-center text-xs text-rs-muted">{sinWA ? 'Tu reserva queda registrada y sujeta a confirmación del local.' : tr('No te pedimos el teléfono: usamos el de tu WhatsApp. La reserva se registra cuando nos mandás el mensaje.')}</p>
             </form>

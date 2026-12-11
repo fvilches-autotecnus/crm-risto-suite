@@ -11,10 +11,12 @@ export interface CfgSitio {
   ubicacion_automatica: boolean
   /** Cantidades de personas que no se reservan por el sitio (se atienden por orden de llegada). */
   personas_sin_reserva: number[]
+  /** Desde cuántas personas el sitio obliga a elegir un menú de grupo (null = apagado). */
+  menu_grupo_desde: number | null
 }
 
 /** Columnas de reservas_web_config que lee el sitio público (activo y tipos se usan del lado del servidor). */
-export const COLUMNAS_CFG_SITIO = 'activo, tipos, elegir_mesa, dias_adelante, personas_min, personas_max, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, max_mesas, cualquier_ubicacion, texto_cualquier_ubicacion, pedir_cumple, tolerancia_min, personas_sin_reserva, ubicacion_automatica'
+export const COLUMNAS_CFG_SITIO = 'activo, tipos, elegir_mesa, dias_adelante, personas_min, personas_max, mensaje, modo_prueba, titulo, subtitulo, texto_whatsapp, max_mesas, cualquier_ubicacion, texto_cualquier_ubicacion, pedir_cumple, tolerancia_min, personas_sin_reserva, ubicacion_automatica, menu_grupo_desde'
 
 /** Los ajustes que una sede puede pisar con los suyos (config_sedes.web); el resto es siempre del negocio. */
 export const CLAVES_CFG_SEDE = ['dias_adelante', 'personas_min', 'personas_max', 'titulo', 'subtitulo', 'texto_whatsapp', 'max_mesas', 'cualquier_ubicacion', 'texto_cualquier_ubicacion', 'pedir_cumple', 'tolerancia_min'] as const satisfies readonly (keyof CfgSitio)[]
@@ -28,5 +30,6 @@ export function cfgSitio(c: Record<string, unknown>): CfgSitio {
     texto_cualquier_ubicacion: c.texto_cualquier_ubicacion as string | null, pedir_cumple: c.pedir_cumple !== false, tolerancia_min: (c.tolerancia_min as number | null) ?? null,
     ubicacion_automatica: c.ubicacion_automatica === true,
     personas_sin_reserva: Array.isArray(c.personas_sin_reserva) ? (c.personas_sin_reserva as number[]) : [],
+    menu_grupo_desde: typeof c.menu_grupo_desde === 'number' && c.menu_grupo_desde > 0 ? c.menu_grupo_desde : null,
   }
 }

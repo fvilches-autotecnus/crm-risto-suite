@@ -7,7 +7,7 @@ import { cargarPedidos, cargarReservas, diasEntre } from '@/lib/metricas-datos'
 import { dinero, labelEstadoPedido, labelPago, labelTipo } from '@/lib/pedidos'
 import { labelEstado } from '@/lib/reservas'
 import { REGLAS, pedirResumen, type ResumenIAResult } from '@/lib/ia'
-import { leerRango } from '@/lib/periodo'
+import { esFecha, leerRango } from '@/lib/periodo'
 import { ORIGENES_LISTA } from '@/lib/resenas'
 
 const MAX_TEXTOS = 250   // textos que se mandan a la IA (los más recientes)
@@ -64,7 +64,7 @@ ${lineas}
 }
 
 /** Resumen y conclusiones de las consultas y reclamos que se ven con los filtros actuales (sin teléfonos). */
-export async function resumirConsultas(f: { estado?: string; tipo?: string; q?: string }): Promise<ResumenIAResult> {
+export async function resumirConsultas(f: { estado?: string; tipo?: string; q?: string; desde?: string; hasta?: string }): Promise<ResumenIAResult> {
   const ctx = await getContexto()
   const { supabase, negocio, sede } = ctx
   const estado = ['pendiente', 'resuelta'].includes(f.estado ?? '') ? f.estado! : 'todas'
@@ -75,6 +75,7 @@ export async function resumirConsultas(f: { estado?: string; tipo?: string; q?: 
   if (sede) consulta = consulta.eq('sucursal_id', sede.id)
   if (estado !== 'todas') consulta = consulta.eq('estado', estado)
   if (tipo !== 'todos') consulta = consulta.eq('tipo', tipo)
+  if (esFecha(f.desde) && esFecha(f.hasta)) consulta = consulta.gte('creado_en', inicioDiaEn(f.desde, negocio.zona_horaria)).lte('creado_en', finDiaEn(f.hasta, negocio.zona_horaria))
   if (q) consulta = consulta.or(`telefono.ilike.%${q}%,mensaje.ilike.%${q}%`)
   const { data, error } = await consulta.order('creado_en', { ascending: false }).limit(5000)
   if (error) return { ok: false, error: 'No se pudieron leer las consultas.' }
