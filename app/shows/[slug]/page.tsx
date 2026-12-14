@@ -68,7 +68,8 @@ export default async function ShowsPublicosPage({ params }: { params: Promise<{ 
               return (
                 <li key={s.id}>
                   <TarjetaShow show={{ titulo: s.titulo, descripcion: s.descripcion, img: urlImagen(s.imagen_path), hora: s.hora, ubicacion: ubic, modalidad: s.modalidad, enlace: s.enlace, turnos: s.turnos ?? [] }} fecha={s.fecha}
-                    reservarHref={s.modalidad === 'reserva' && d.sePuedeReservar ? enlaceReservaShow(slug, s, ubic) : null} />
+                    // dirección completa: la cartelera también se publica en otro dominio (eventos.ristosuite.app), que no tiene /reservar
+                    reservarHref={s.modalidad === 'reserva' && d.sePuedeReservar ? origenCrm() + enlaceReservaShow(slug, s, ubic) : null} />
                 </li>
               )
             })}
