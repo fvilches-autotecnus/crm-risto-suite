@@ -13,10 +13,11 @@ import { urlImagen } from '@/lib/carta'
 import { fechaLarga, horaCorta } from '@/lib/fechas'
 import { MODALIDADES, enlaceReservaShow, modalidadDe, type ModalidadShow, type Show } from '@/lib/shows'
 
-interface Props { shows: Show[]; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; slug: string; negocio: string; hoy: string; puedeEscribir: boolean; puedeEliminar: boolean }
+interface Props { shows: Show[]; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; slug: string; negocio: string; hoy: string; puedeEscribir: boolean; puedeEliminar: boolean }
+type TipoShow = { clave: string; etiqueta: string }
 type Dialogo = { show?: Show }
 
-export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, slug, negocio, hoy, puedeEscribir, puedeEliminar }: Props) {
+export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slug, negocio, hoy, puedeEscribir, puedeEliminar }: Props) {
   const toast = useToast()
   const confirmar = useConfirm()
   const [pend, start] = useTransition()
@@ -75,6 +76,7 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, slug, nego
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                     <span className="badge bg-rs-raised text-rs-text"><MapPin size={11} className="mr-1 inline" />{ubic ?? 'Todo el local'}</span>
                     {!!s.turnos?.length && <span className="badge bg-rs-raised text-rs-text" data-show-turnos={s.titulo}>Solo en {s.turnos.join(' y ')}</span>}
+                    {s.modalidad === 'reserva' && !!s.tipo && <span className="badge bg-rs-raised text-rs-text" data-show-tipo={s.titulo}>{tipos.find((t) => t.clave === s.tipo)?.etiqueta ?? s.tipo}</span>}
                     <span className="badge bg-rs-lime/15 text-rs-lime">{modalidadDe(s.modalidad).label}</span>
                   </div>
                   {puedeEscribir && (
@@ -92,12 +94,12 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, slug, nego
         </ul>
       )}
 
-      {modal && <ModalShow show={modal.show} ubicaciones={ubicaciones} turnosSitio={turnosSitio} onClose={() => setModal(null)} />}
+      {modal && <ModalShow show={modal.show} ubicaciones={ubicaciones} turnosSitio={turnosSitio} tipos={tipos} onClose={() => setModal(null)} />}
     </div>
   )
 }
 
-function ModalShow({ show, ubicaciones, turnosSitio, onClose }: { show?: Show; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; onClose: () => void }) {
+function ModalShow({ show, ubicaciones, turnosSitio, tipos, onClose }: { show?: Show; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; onClose: () => void }) {
   const toast = useToast()
   const { state, pending, formProps } = useAccionFormulario(guardarShow)
   const campo = useCampoImagen({ inicial: show?.imagen_path, subir: subirImagenShow, descartar: descartarImagenShow, palabra: 'imagen', lado: 1400 })
@@ -141,6 +143,16 @@ function ModalShow({ show, ubicaciones, turnosSitio, onClose }: { show?: Show; u
             {ubicaciones.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
           </select>
         </div>
+        {modalidad === 'reserva' && tipos.length > 1 && (
+          <div className="col-span-2">
+            <label className="label" htmlFor="s_tipo">Tipo de reserva</label>
+            <select id="s_tipo" name="tipo" defaultValue={show?.tipo ?? ''} className="input w-full">
+              <option value="">Sin definir (lo elige el cliente)</option>
+              {tipos.map((t) => <option key={t.clave} value={t.clave}>{t.etiqueta}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-rs-muted">Al tocar “Reservar mesa”, el sitio de reservas abre con este tipo ya marcado.</p>
+          </div>
+        )}
         <div className="col-span-2"><label className="label" htmlFor="s_desc">Descripción</label><textarea id="s_desc" name="descripcion" defaultValue={show?.descripcion ?? ''} maxLength={1000} rows={4} placeholder="Artista, repertorio, qué incluye, valor de las entradas…" className="input w-full" /></div>
 
         <div className="col-span-2">

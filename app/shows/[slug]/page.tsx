@@ -21,7 +21,7 @@ async function cargar(slug: string) {
   if (!modulos.shows) return null
   const hoy = hoyEn(negocio.zona_horaria as string)
   const [{ data: shows }, { data: ubic }, { data: web }] = await Promise.all([
-    admin.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible, turnos').eq('negocio_id', negocio.id).eq('visible', true).gte('fecha', hoy).order('fecha').order('hora').limit(200),
+    admin.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible, turnos, tipo').eq('negocio_id', negocio.id).eq('visible', true).gte('fecha', hoy).order('fecha').order('hora').limit(200),
     admin.from('ubicaciones').select('id, nombre').eq('negocio_id', negocio.id),
     admin.from('reservas_web_config').select('marca, activo').eq('negocio_id', negocio.id).maybeSingle(),
   ])

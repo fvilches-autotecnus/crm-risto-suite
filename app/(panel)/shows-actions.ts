@@ -3,8 +3,10 @@
 import { UUID } from '@/lib/validar'
 import { revalidatePath } from 'next/cache'
 import { getContexto } from '@/lib/context'
+import { fechaCorta } from '@/lib/fechas'
 import { borrarImagenBucket, imagenDelNegocio, subirImagenBucket, type ResultadoSubida } from '@/lib/imagenes-bucket'
 import { MODALIDADES, limpiarTurnosShow, normalizarEnlace } from '@/lib/shows'
+import { reglaDe, tipoDisponibleEn } from '@/lib/tipos-disponibilidad'
 import type { ActionResult } from './actions'
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
@@ -37,9 +39,20 @@ export async function guardarShow(_prev: ActionResult | null, fd: FormData): Pro
     const { count } = await ctx.supabase.from('ubicaciones').select('id', { count: 'exact', head: true }).eq('id', ubicacion).eq('negocio_id', ctx.negocio.id)
     if (!count) return fail('Esa ubicación no existe')
   }
+  const tipo = modalidad === 'reserva' ? text(fd, 'tipo') : ''
+  if (tipo) {
+    const [{ data: t }, { data: sedes }] = await Promise.all([
+      ctx.supabase.from('reserva_tipos').select('etiqueta, modo, dias_semana, fechas, desde, hasta, fechas_extra, fechas_excluidas').eq('negocio_id', ctx.negocio.id).eq('clave', tipo).maybeSingle(),
+      ctx.supabase.from('config_sedes').select('tipos').eq('negocio_id', ctx.negocio.id),
+    ])
+    if (!t) return fail('Ese tipo de reserva no existe')
+    // una sede puede ofrecer el tipo en otros días: en ese caso no se puede saber acá si corresponde
+    const porSede = (sedes ?? []).some((s) => !!(s.tipos as Record<string, unknown> | null)?.[tipo])
+    if (!porSede && !tipoDisponibleEn(reglaDe(t), fecha)) return fail(`“${t.etiqueta}” no se ofrece el ${fechaCorta(fecha)}: elegí otro tipo de reserva o cambiá en qué días se ofrece`)
+  }
   const imagen = text(fd, 'imagen_path') || null
   if (imagen && !imagenDelNegocio(imagen, ctx.negocio.id)) return fail('La imagen no es válida: volvé a subirla')
-  const fila = { titulo, descripcion: descripcion || null, imagen_path: imagen, fecha, hora: hora || null, ubicacion_id: ubicacion || null, modalidad, enlace, visible: fd.get('visible') === 'on', turnos: limpiarTurnosShow(fd.getAll('turnos')) }
+  const fila = { titulo, descripcion: descripcion || null, imagen_path: imagen, fecha, hora: hora || null, ubicacion_id: ubicacion || null, modalidad, enlace, tipo: tipo || null, visible: fd.get('visible') === 'on', turnos: limpiarTurnosShow(fd.getAll('turnos')) }
   if (id) {
     if (!UUID.test(id)) return fail('Show no válido')
     const { data: previo } = await ctx.supabase.from('shows').select('imagen_path').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()
