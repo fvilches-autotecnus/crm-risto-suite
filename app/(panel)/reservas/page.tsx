@@ -9,7 +9,7 @@ import { getContexto } from '@/lib/context'
 import { hoyEn, sumarDias } from '@/lib/fechas'
 import { ESTADOS_OCUPAN, RESERVA_COLS, type Reserva } from '@/lib/reservas'
 import { conTurno } from '@/lib/turnos-servidor'
-import { ordenTurno, turnoDeReserva, turnosGuardados } from '@/lib/turnos-web'
+import { ordenTurno, turnoDe, turnoDeReserva, turnosGuardados } from '@/lib/turnos-web'
 import Paginacion from '@/components/paginacion'
 import { numPagina, paginar } from '@/lib/paginacion'
 import { cargarOpciones } from '@/lib/sedes'
@@ -76,7 +76,9 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
   const { data } = await ordenado.limit(20000)
   // el turno no es una columna: se deduce de la hora (o de lo anotado al importarla), así que se filtra acá
   const traidas = (data ?? []) as unknown as Reserva[]
-  const todas = conTurno(turnoElegido ? traidas.filter((r) => turnoDeReserva(turnosDe(r.sucursal_id), { ...r, turno_origen: r.turno_origen ?? null }) === turnoElegido) : traidas, op.porTurno)
+  // sin horarios se filtra por el mismo turno que muestra la tabla; con horarios, por el turno que corresponde a la hora
+  const turnoDelFiltro = (r: Reserva) => (op.porTurno ? turnoDe(op.porTurno, r)?.toUpperCase() : turnoDeReserva(turnosDe(r.sucursal_id), { ...r, turno_origen: r.turno_origen ?? null }))
+  const todas = conTurno(turnoElegido ? traidas.filter((r) => turnoDelFiltro(r) === turnoElegido) : traidas, op.porTurno)
   // sin horarios, ordenar "por hora" es ordenar por turno (las importadas no traen hora, así que no alcanza con la base)
   if (op.porTurno && campoOrden === 'hora') {
     const s = asc ? 1 : -1

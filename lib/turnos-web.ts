@@ -105,12 +105,17 @@ export function turnoDeReserva(turnos: TurnoWeb[], r: { fecha: string | null; ho
   const delDia = r.fecha ? turnosDelDia(turnos, r.fecha) : []
   const base = delDia.length ? delDia : turnos
   const delTipo = base.filter((t) => !t.tipos || (!!r.tipo_reserva && t.tipos.includes(r.tipo_reserva)))
-  let mejor: string | null = null, distancia = Infinity
-  for (const t of delTipo.length ? delTipo : base) for (const h of t.horas) {
-    const d = distanciaHoras(hora, h)
-    if (d < distancia) { distancia = d; mejor = t.nombre }
+  const cercano = (lista: TurnoWeb[]) => {
+    let nombre: string | null = null, distancia = Infinity
+    for (const t of lista) for (const h of t.horas) {
+      const d = distanciaHoras(hora, h)
+      if (d < distancia) { distancia = d; nombre = t.nombre }
+    }
+    return { nombre, distancia }
   }
-  return mejor?.toUpperCase() ?? null
+  // el día y el tipo solo desempatan entre turnos parecidos: un almuerzo no pasa a ser cena porque ese día solo esté armada la cena
+  const propio = cercano(delTipo.length ? delTipo : base), general = cercano(turnos)
+  return (propio.distancia - general.distancia > 180 ? general : propio).nombre?.toUpperCase() ?? null
 }
 
 /** Minutos entre dos horarios HH:MM, dando la vuelta al reloj (00:30 queda cerca de las 23:30). */
