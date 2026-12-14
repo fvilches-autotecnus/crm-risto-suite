@@ -1,6 +1,8 @@
 import 'server-only'
 import type { Contexto } from '@/lib/context'
 import { diaMes } from '@/lib/fechas'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 
 /**
  * Campanita de notificaciones. No hay una tabla de avisos: salen de lo que ya existe (reservas que toma el bot o el sitio,
@@ -31,7 +33,7 @@ const CLAVE = /^(reserva|consulta|pedido):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 const corto = (t: string | null, n: number) => { const s = (t ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s }
 
-interface FilaReserva { id: string; numero: number; numero_sede: number | null; cliente_nombre: string | null; cantidad_personas: number | null; fecha: string | null; hora: string | null; sucursal_id: string | null; creado_en: string }
+interface FilaReserva { id: string; numero: number; numero_sede: number | null; cliente_nombre: string | null; cantidad_personas: number | null; fecha: string | null; hora: string | null; sucursal_id: string | null; creado_en: string; turno_origen?: string | null }
 interface FilaConsulta { id: string; telefono: string | null; mensaje: string | null; tipo: string; sucursal_id: string | null; creado_en: string }
 interface FilaPedido { id: string; numero: number; nombre: string; tipo: string; total: number; creado_en: string }
 
@@ -45,7 +47,7 @@ export async function cargarNotificaciones(ctx: Contexto): Promise<Notificacione
   const nombreSede = (id: string | null) => (ctx.sedesGestion.length > 1 && id ? (ctx.sedesGestion.find((s) => s.id === id)?.nombre ?? null) : null)
   const m = ctx.modulosActivos
 
-  let reservas = m.reservas ? sb.from('reservas').select('id, numero, numero_sede, cliente_nombre, cantidad_personas, fecha, hora, sucursal_id, creado_en').eq('negocio_id', negocioId).eq('es_manual', false).is('eliminado_en', null).gte('creado_en', desde) : null
+  let reservas = m.reservas ? sb.from('reservas').select('id, numero, numero_sede, cliente_nombre, cantidad_personas, fecha, hora, sucursal_id, creado_en, turno_origen:datos_origen->>turno').eq('negocio_id', negocioId).eq('es_manual', false).is('eliminado_en', null).gte('creado_en', desde) : null
   let consultas = m.consultas ? sb.from('consultas_reclamos').select('id, telefono, mensaje, tipo, sucursal_id, creado_en').eq('negocio_id', negocioId).gte('creado_en', desde) : null
   if (sedesDelAlcance) { reservas = reservas?.in('sucursal_id', sedesDelAlcance) ?? null; consultas = consultas?.in('sucursal_id', sedesDelAlcance) ?? null }
   const pedidos = m.pedidos ? sb.from('pedidos').select('id, numero, nombre, tipo, total, creado_en').eq('negocio_id', negocioId).neq('origen', 'manual').gte('creado_en', desde) : null
@@ -69,10 +71,12 @@ export async function cargarNotificaciones(ctx: Contexto): Promise<Notificacione
   const vistasSet = new Set((vistas.data ?? []).map((v) => `${v.tipo}:${v.ref_id}`))
   const hecha = (clave: string, creadoEn: string) => new Date(creadoEn).getTime() <= marca || vistasSet.has(clave)
 
+  const porTurno = rRes?.data?.length ? await cargarPorTurno(sb, negocioId) : null
   const items: Notificacion[] = []
   for (const r of (rRes?.data ?? []) as FilaReserva[]) {
     const clave = `reserva:${r.id}`
-    const cuando = r.fecha ? `${diaMes(r.fecha)}${r.hora ? ' ' + r.hora.slice(0, 5) : ''}` : 'a coordinar'
+    const momento = porTurno ? turnoDe(porTurno, r) : r.hora?.slice(0, 5)
+    const cuando = r.fecha ? `${diaMes(r.fecha)}${momento ? ' ' + momento : ''}` : 'a coordinar'
     items.push({
       clave, tipo: 'reserva', titulo: `Nueva reserva #${r.numero_sede ?? r.numero}`,
       detalle: [r.cliente_nombre ?? 'Sin nombre', r.cantidad_personas ? `${r.cantidad_personas} personas` : null, cuando].filter(Boolean).join(' · '),

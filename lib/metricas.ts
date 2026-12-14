@@ -5,6 +5,8 @@ export interface FilaReserva {
   cliente_id: string | null
   fecha: string          // 'YYYY-MM-DD'
   hora: string | null    // 'HH:MM:SS'
+  turno?: string | null  // en negocios sin horarios se cuenta el turno en lugar de la hora
+  turno_origen?: string | null
   cantidad_personas: number | null
   estado: EstadoReserva
   sucursal_id: string | null
@@ -26,6 +28,8 @@ export interface Metricas {
   canceladas: number
   promPersonas: number
   horarioTop: string | null
+  /** El negocio trabaja sin horarios: horarioTop y porHorario son turnos. */
+  porTurno?: boolean
   porDia: { fecha: string; valor: number }[]                 // un punto por día del período (con ceros)
   porDiaSemana: { etiqueta: string; valor: number }[]        // lun..dom
   porHorario: { etiqueta: string; valor: number }[]          // top 6
@@ -65,7 +69,8 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
     const dow = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7
     semana[dow]++
     pSemana[dow] += p
-    if (r.hora) { const h = r.hora.slice(0, 5); horas.set(h, (horas.get(h) ?? 0) + 1) }
+    const h = r.turno ?? r.hora?.slice(0, 5)
+    if (h) horas.set(h, (horas.get(h) ?? 0) + 1)
     sedes.set(r.sucursal_id, (sedes.get(r.sucursal_id) ?? 0) + 1)
     pSedes.set(r.sucursal_id, (pSedes.get(r.sucursal_id) ?? 0) + p)
     if (p) { personas += p; conPersonas++ }

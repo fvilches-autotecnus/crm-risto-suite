@@ -1,5 +1,7 @@
 import 'server-only'
 import webpush from 'web-push'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 import { createAdminClient } from '@/lib/supabase/server'
 import { diaMes } from '@/lib/fechas'
 
@@ -42,7 +44,9 @@ export async function armarAviso(tabla: TablaPush, id: string): Promise<{ negoci
     const r = data as FilaReserva | null
     if (!r || r.es_manual || r.eliminado_en || !reciente(r.creado_en) || (r.datos_origen && 'sync_en' in r.datos_origen)) return null
     const [negocio, sede] = await Promise.all([nombreNegocio(r.negocio_id), r.sucursal_id ? nombreSede(r.sucursal_id) : null])
-    const cuando = r.fecha ? `${diaMes(r.fecha)}${r.hora ? ' ' + r.hora.slice(0, 5) : ''}` : 'a coordinar'
+    const porTurno = await cargarPorTurno(sb, r.negocio_id)
+    const momento = porTurno ? turnoDe(porTurno, { hora: r.hora, turno_origen: (r.datos_origen as { turno?: string } | null)?.turno ?? null }) : r.hora?.slice(0, 5)
+    const cuando = r.fecha ? `${diaMes(r.fecha)}${momento ? ' ' + momento : ''}` : 'a coordinar'
     return {
       negocioId: r.negocio_id,
       sucursalId: r.sucursal_id,

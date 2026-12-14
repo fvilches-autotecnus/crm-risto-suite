@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { ArrowDown, ArrowUp, Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useConfirm, useResultado, useToast } from '@/components/feedback'
 import { FechaInput, HoraInput, TelefonoInput } from '@/components/inputs'
+import SelectorFranja from '@/components/selector-franja'
+import { textoFranja, type TurnoElegible } from '@/lib/turnos-web'
 import Modal from '@/components/modal'
 import { useAccionFormulario } from '@/components/use-accion-formulario'
 import { Spinner } from '@/components/ui'
@@ -68,7 +70,7 @@ export function TicketReservasForm({ ticket, puedeEditar }: { ticket: TicketRese
 // ---------------------------------------------------------------------------
 export interface ReglaEditable { id: string; sucursal_id: string | null; ubicacion: string | null; hora_desde: string | null; hora_hasta: string | null; maximo: number; dias_semana?: number[] | null; fecha_desde?: string | null; fecha_hasta?: string | null; incluye_hasta?: boolean }
 
-function ReglaForm({ regla, sedes, ubicaciones, puedeTodas, onDone }: { regla?: ReglaEditable; sedes: { id: string; nombre: string }[]; ubicaciones: string[]; puedeTodas: boolean; onDone: () => void }) {
+function ReglaForm({ regla, sedes, ubicaciones, puedeTodas, onDone, porTurno }: { porTurno?: TurnoElegible[] | null; regla?: ReglaEditable; sedes: { id: string; nombre: string }[]; ubicaciones: string[]; puedeTodas: boolean; onDone: () => void }) {
   const { state, pending, formProps } = useAccionFormulario(guardarRegla)
   const toast = useToast()
   useEffect(() => { if (state?.ok) { toast({ texto: regla ? 'Regla actualizada' : 'Regla creada' }); onDone() } }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,13 +95,22 @@ function ReglaForm({ regla, sedes, ubicaciones, puedeTodas, onDone }: { regla?: 
           </select>
         </div>
       )}
-      <div><label className="label" htmlFor="r_desde">Franja desde</label><HoraInput id="r_desde" name="hora_desde" defaultValue={regla?.hora_desde?.slice(0, 5) ?? ''} /></div>
-      <div><label className="label" htmlFor="r_hasta">Franja hasta</label><HoraInput id="r_hasta" name="hora_hasta" defaultValue={regla?.hora_hasta?.slice(0, 5) ?? ''} /></div>
-      <label className="col-span-2 flex cursor-pointer items-start gap-3 text-sm">
-        <input type="checkbox" name="incluye_hasta" defaultChecked={regla ? regla.incluye_hasta === true : true} className="mt-0.5 h-4 w-4 accent-[#c8e62b]" />
-        <span><span className="font-medium">Incluir la hora final en la franja</span><span className="block text-xs text-rs-muted">Con la marca, una franja de 20:00 a 21:30 cubre también las reservas de las 21:30 (las de las 21:31 en adelante quedan fuera). Sin la marca, la franja llega hasta justo antes de la hora final.</span></span>
-      </label>
-      <p className="col-span-2 -mt-1 text-xs text-rs-muted">Dejá la franja vacía para que valga todo el día. Las reservas fuera de toda franja no cuentan para esta regla ni la respetan.</p>
+      {porTurno ? (
+        <>
+          <div className="col-span-2"><SelectorFranja id="r_turno" porTurno={porTurno} desde={regla?.hora_desde} hasta={regla?.hora_hasta} incluyeHasta={regla?.incluye_hasta === true} /></div>
+          <p className="col-span-2 -mt-1 text-xs text-rs-muted">“Todo el día” cuenta todas las reservas. Con un turno elegido, la regla cuenta solo las de ese turno.</p>
+        </>
+      ) : (
+        <>
+        <div><label className="label" htmlFor="r_desde">Franja desde</label><HoraInput id="r_desde" name="hora_desde" defaultValue={regla?.hora_desde?.slice(0, 5) ?? ''} /></div>
+        <div><label className="label" htmlFor="r_hasta">Franja hasta</label><HoraInput id="r_hasta" name="hora_hasta" defaultValue={regla?.hora_hasta?.slice(0, 5) ?? ''} /></div>
+        <label className="col-span-2 flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" name="incluye_hasta" defaultChecked={regla ? regla.incluye_hasta === true : true} className="mt-0.5 h-4 w-4 accent-[#c8e62b]" />
+          <span><span className="font-medium">Incluir la hora final en la franja</span><span className="block text-xs text-rs-muted">Con la marca, una franja de 20:00 a 21:30 cubre también las reservas de las 21:30 (las de las 21:31 en adelante quedan fuera). Sin la marca, la franja llega hasta justo antes de la hora final.</span></span>
+        </label>
+        <p className="col-span-2 -mt-1 text-xs text-rs-muted">Dejá la franja vacía para que valga todo el día. Las reservas fuera de toda franja no cuentan para esta regla ni la respetan.</p>
+        </>
+      )}
       <fieldset className="col-span-2">
         <legend className="label">Días de la semana</legend>
         <div className="flex flex-wrap gap-2">
@@ -127,13 +138,13 @@ function ReglaForm({ regla, sedes, ubicaciones, puedeTodas, onDone }: { regla?: 
   )
 }
 
-export function ReglasPanel({ reglas, sedes, nombresSede, ubicaciones, puedeTodas }: { reglas: ReglaEditable[]; sedes: { id: string; nombre: string }[]; nombresSede: Record<string, string>; ubicaciones: string[]; puedeTodas: boolean }) {
+export function ReglasPanel({ reglas, sedes, nombresSede, ubicaciones, puedeTodas, porTurno }: { porTurno?: TurnoElegible[] | null; reglas: ReglaEditable[]; sedes: { id: string; nombre: string }[]; nombresSede: Record<string, string>; ubicaciones: string[]; puedeTodas: boolean }) {
   const [nueva, setNueva] = useState(false)
   const [edit, setEdit] = useState<ReglaEditable | null>(null)
   const [pending, start] = useTransition()
   const confirmar = useConfirm()
   const toast = useToast()
-  const texto = (r: ReglaEditable) => [r.sucursal_id ? nombresSede[r.sucursal_id] ?? 'otra sede' : sedes.length > 0 ? 'Todas las sedes' : null, r.ubicacion ?? (ubicaciones.length > 0 ? 'todas las ubicaciones' : null), textoDias(r.dias_semana), r.fecha_desde && r.fecha_hasta ? (r.fecha_desde === r.fecha_hasta ? fechaCorta(r.fecha_desde) : `${fechaCorta(r.fecha_desde)} al ${fechaCorta(r.fecha_hasta)}`) : null, r.hora_desde && r.hora_hasta ? `${r.hora_desde.slice(0, 5)}–${r.hora_hasta.slice(0, 5)}${r.incluye_hasta ? ' (incluida)' : ''}` : 'todo el día'].filter(Boolean).join(' · ')
+  const texto = (r: ReglaEditable) => [r.sucursal_id ? nombresSede[r.sucursal_id] ?? 'otra sede' : sedes.length > 0 ? 'Todas las sedes' : null, r.ubicacion ?? (ubicaciones.length > 0 ? 'todas las ubicaciones' : null), textoDias(r.dias_semana), r.fecha_desde && r.fecha_hasta ? (r.fecha_desde === r.fecha_hasta ? fechaCorta(r.fecha_desde) : `${fechaCorta(r.fecha_desde)} al ${fechaCorta(r.fecha_hasta)}`) : null, r.hora_desde && r.hora_hasta ? (porTurno ? textoFranja(porTurno, r.hora_desde, r.hora_hasta, r.incluye_hasta === true) : `${r.hora_desde.slice(0, 5)}–${r.hora_hasta.slice(0, 5)}${r.incluye_hasta ? ' (incluida)' : ''}`) : 'todo el día'].filter(Boolean).join(' · ')
   const borrar = async (r: ReglaEditable) => {
     if (!(await confirmar({ titulo: '¿Borrar esta regla de aforo?', texto: texto(r), confirmar: 'Borrar', peligro: true }))) return
     start(async () => { const x = await borrarRegla(r.id); toast(x.ok ? { texto: 'Regla borrada' } : { tipo: 'error', texto: x.error ?? 'No se pudo borrar' }) })
@@ -157,8 +168,8 @@ export function ReglasPanel({ reglas, sedes, nombresSede, ubicaciones, puedeToda
         ))}
       </ul>
       <button onClick={() => setNueva(true)} className="btn btn-sm mt-3"><Plus size={14} /> Nueva regla de aforo</button>
-      {nueva && <Modal titulo="Nueva regla de aforo" onClose={() => setNueva(false)}><ReglaForm sedes={sedes} ubicaciones={ubicaciones} puedeTodas={puedeTodas} onDone={() => setNueva(false)} /></Modal>}
-      {edit && <Modal titulo="Editar regla de aforo" onClose={() => setEdit(null)}><ReglaForm regla={edit} sedes={sedes} ubicaciones={ubicaciones} puedeTodas={puedeTodas} onDone={() => setEdit(null)} /></Modal>}
+      {nueva && <Modal titulo="Nueva regla de aforo" onClose={() => setNueva(false)}><ReglaForm porTurno={porTurno} sedes={sedes} ubicaciones={ubicaciones} puedeTodas={puedeTodas} onDone={() => setNueva(false)} /></Modal>}
+      {edit && <Modal titulo="Editar regla de aforo" onClose={() => setEdit(null)}><ReglaForm porTurno={porTurno} regla={edit} sedes={sedes} ubicaciones={ubicaciones} puedeTodas={puedeTodas} onDone={() => setEdit(null)} /></Modal>}
     </div>
   )
 }
@@ -166,15 +177,16 @@ export function ReglasPanel({ reglas, sedes, nombresSede, ubicaciones, puedeToda
 // ---------------------------------------------------------------------------
 // Fechas bloqueadas
 // ---------------------------------------------------------------------------
-export function BloqueoForm({ sedes = [], puedeTodas = true, ubicaciones = [] }: { sedes?: { id: string; nombre: string }[]; puedeTodas?: boolean; ubicaciones?: { nombre: string; sucursal_id: string | null }[] }) {
+export function BloqueoForm({ sedes = [], puedeTodas = true, ubicaciones = [], porTurno }: { porTurno?: TurnoElegible[] | null; sedes?: { id: string; nombre: string }[]; puedeTodas?: boolean; ubicaciones?: { nombre: string; sucursal_id: string | null }[] }) {
   const { state, pending, formProps } = useAccionFormulario(agregarFechaBloqueada, { reiniciar: true })
   useResultado(state, 'Fecha bloqueada')
   const [sedeId, setSedeId] = useState(puedeTodas ? '' : sedes[0]?.id ?? '')
   const [sinFin, setSinFin] = useState(false)
+  const [vuelta, setVuelta] = useState(0)   // para que el selector de turno vuelva a "Todo el día" al limpiar el formulario
   // las ubicaciones que se pueden cerrar: las de la sede elegida (o todas, si el bloqueo es de todas las sedes); "cualquier ubicación" no es una zona real
   const zonas = [...new Set(ubicaciones.filter((u) => !sedeId || !u.sucursal_id || u.sucursal_id === sedeId).map((u) => u.nombre).filter((n) => !n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().startsWith('cualquier')))]
   return (
-    <form {...formProps} onReset={() => { setSedeId(puedeTodas ? '' : sedes[0]?.id ?? ''); setSinFin(false) }} className="mt-3 flex flex-wrap items-end gap-3">
+    <form {...formProps} onReset={() => { setSedeId(puedeTodas ? '' : sedes[0]?.id ?? ''); setSinFin(false); setVuelta((v) => v + 1) }} className="mt-3 flex flex-wrap items-end gap-3">
       {sedes.length > 0 && (
         <div><label className="label" htmlFor="b_sede">Sede</label>
           <select id="b_sede" name="sucursal_id" className="input" value={sedeId} onChange={(e) => setSedeId(e.target.value)}>
@@ -186,8 +198,12 @@ export function BloqueoForm({ sedes = [], puedeTodas = true, ubicaciones = [] }:
       {/* sin fecha final = ese solo día; con "Sin fecha de fin" rige hasta que alguien lo desbloquee */}
       {!sinFin && <div><label className="label" htmlFor="b_fecha_hasta">Hasta el día</label><FechaInput id="b_fecha_hasta" name="fecha_hasta" className="w-40" placeholder="Opcional" /></div>}
       <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="sin_fin" checked={sinFin} onChange={(e) => setSinFin(e.target.checked)} className="h-4 w-4 accent-[#c8e62b]" /><span className="font-medium">Sin fecha de fin</span></label>
-      <div><label className="label" htmlFor="b_desde">Desde la hora</label><HoraInput id="b_desde" name="hora_desde" className="w-28" /></div>
-      <div><label className="label" htmlFor="b_hasta">Hasta la hora</label><HoraInput id="b_hasta" name="hora_hasta" className="w-28" /></div>
+      {porTurno ? <SelectorFranja key={vuelta} id="b_turno" porTurno={porTurno} /> : (
+        <>
+          <div><label className="label" htmlFor="b_desde">Desde la hora</label><HoraInput id="b_desde" name="hora_desde" className="w-28" /></div>
+          <div><label className="label" htmlFor="b_hasta">Hasta la hora</label><HoraInput id="b_hasta" name="hora_hasta" className="w-28" /></div>
+        </>
+      )}
       <div className="min-w-[160px] flex-1"><label className="label" htmlFor="b_motivo">Motivo</label><input id="b_motivo" name="motivo" maxLength={120} placeholder="Opcional" className="input w-full" /></div>
       {zonas.length > 0 && (
         <fieldset className="basis-full">
@@ -199,7 +215,7 @@ export function BloqueoForm({ sedes = [], puedeTodas = true, ubicaciones = [] }:
         </fieldset>
       )}
       <label className="flex basis-full items-start gap-2 text-sm"><input type="checkbox" name="mostrar_motivo" className="mt-0.5 h-4 w-4 accent-[#c8e62b]" /><span><span className="font-medium">Mostrar este motivo en el sitio de reservas</span><span className="block text-xs text-rs-muted">Lo van a ver tus clientes. Si no lo marcás, el motivo queda solo para el equipo.</span></span></label>
-      <p className="basis-full text-xs text-rs-muted">Dejá “Hasta el día” vacío para bloquear un solo día. Con <b>Sin fecha de fin</b> el bloqueo sigue hasta que lo desbloquees con el tacho de la lista (por ejemplo, un sector en refacción). Las horas son opcionales: sin horas se bloquea todo el día.</p>
+      <p className="basis-full text-xs text-rs-muted">Dejá “Hasta el día” vacío para bloquear un solo día. Con <b>Sin fecha de fin</b> el bloqueo sigue hasta que lo desbloquees con el tacho de la lista (por ejemplo, un sector en refacción). {porTurno ? 'Con “Todo el día” se cierran todos los turnos; si elegís uno, solo ese.' : 'Las horas son opcionales: sin horas se bloquea todo el día.'}</p>
       <Guardar pending={pending}>Bloquear</Guardar>
       {state?.ok && state.nota && <p className="basis-full rounded-rs border border-rs-warn/40 bg-rs-warn/10 px-3 py-2 text-sm" role="status">{state.nota}</p>}
     </form>

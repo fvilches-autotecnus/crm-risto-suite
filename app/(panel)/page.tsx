@@ -10,6 +10,8 @@ import { getContexto } from '@/lib/context'
 import { fechaLarga, hoyEn, inicioSemana, sumarDias, zonaOk } from '@/lib/fechas'
 import { ESTADOS_OCUPAN, RESERVA_COLS, ocupaLugar, type EstadoReserva, type Reserva } from '@/lib/reservas'
 import { cargarOpciones } from '@/lib/sedes'
+import { conTurno } from '@/lib/turnos-servidor'
+import { ordenTurno, textoFranja } from '@/lib/turnos-web'
 import { usaAsistencia } from '@/lib/fidelidad-servidor'
 import { mesasPorReserva } from '@/lib/mesas-servidor'
 import { cargarConfigReservas } from '@/lib/config-reservas-servidor'
@@ -53,7 +55,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       : Promise.resolve({ count: 0 }),
   ])
 
-  const reservasDia = (delDia ?? []) as Reserva[]
+  const reservasDia = conTurno((delDia ?? []) as unknown as Reserva[], op.porTurno)
+  if (op.porTurno) reservasDia.sort((a, b) => ordenTurno(op.porTurno!, a.turno) - ordenTurno(op.porTurno!, b.turno))
   const activas = reservasDia.filter(ocupaLugar)
   const personasDia = activas.reduce((s, r) => s + (r.cantidad_personas ?? 0), 0)
   const conAsistencia = ctx.modulosActivos.asistencia ? reservasDia.filter((r) => r.asistencia_personas) : []
@@ -72,13 +75,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // Se agrupa por turno (franja horaria, en orden del día; "Todo el día" primero) y dentro de cada turno se separa por ubicación
   const nombreSede = (id: string) => ctx.sedesTodas.find((x) => x.id === id)?.nombre ?? '—'
   const filasAforo = uso
-    .map((u) => ({ etiqueta: u.etiqueta, detalle: etiquetaRegla(u, nombreSede, false), turno: turnoRegla(u), ordenTurno: u.hora_desde ?? '', usado: u.usado, maximo: u.maximo }))
+    .map((u) => ({ etiqueta: u.etiqueta, detalle: etiquetaRegla(u, nombreSede, false), turno: turnoRegla(u, op.porTurno), ordenTurno: u.hora_desde ?? '', usado: u.usado, maximo: u.maximo }))
     .sort((a, b) => a.ordenTurno.localeCompare(b.ordenTurno) || a.turno.localeCompare(b.turno) || a.detalle.localeCompare(b.detalle, 'es'))
 
   const alertaAforo = (await cargarConfigReservas(ctx)).alerta_aforo_pct
   const alertas: { texto: string; tono: 'warn' | 'danger' }[] = []
   for (const b of bloqueos ?? []) {
-    alertas.push({ tono: 'warn', texto: `Fecha bloqueada${b.ubicaciones?.length ? ` en ${b.ubicaciones.join(', ')}` : ''}${b.hora_desde ? ` (${b.hora_desde.slice(0, 5)}–${b.hora_hasta?.slice(0, 5)})` : ''}${b.motivo ? `: ${b.motivo}` : ''}` })
+    alertas.push({ tono: 'warn', texto: `Fecha bloqueada${b.ubicaciones?.length ? ` en ${b.ubicaciones.join(', ')}` : ''}${b.hora_desde ? ` (${textoFranja(op.porTurno, b.hora_desde, b.hora_hasta)})` : ''}${b.motivo ? `: ${b.motivo}` : ''}` })
   }
   for (const f of filasAforo) {
     const pct = Math.round((f.usado / f.maximo) * 100)

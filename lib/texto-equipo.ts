@@ -29,6 +29,7 @@ export interface DatosEquipo {
   sede?: string | null
   fecha: string | null          // AAAA-MM-DD
   hora: string | null           // HH:MM[:SS]
+  turno?: string | null         // negocios sin horarios: se nombra el turno en lugar de la hora
   personas: number | null
   ubicacion?: string | null
   tipo?: string | null          // etiqueta del tipo; "Común" no se muestra
@@ -49,7 +50,7 @@ export function textoEquipo(d: DatosEquipo): string {
   const [emoji, titulo] = TITULOS[d.evento]
   lineas.push(`${emoji} *${titulo}*${d.sede ? ` · ${d.sede}` : ''}`)
   lineas.push(`#${d.numero} · *${(d.nombre ?? 'Sin nombre').trim() || 'Sin nombre'}*`)
-  if (d.fecha) lineas.push(`📅 ${mayus(diaNombre(d.fecha))} ${dma(d.fecha)}${d.hora ? ` · ${d.hora.slice(0, 5)}` : ''}`)
+  if (d.fecha) lineas.push(`📅 ${mayus(diaNombre(d.fecha))} ${dma(d.fecha)}${d.turno ? ` · ${d.turno}` : d.hora ? ` · ${d.hora.slice(0, 5)}` : ''}`)
   if (d.personas) lineas.push(`👥 ${d.personas} persona${d.personas === 1 ? '' : 's'}`)
   if (d.ubicacion?.trim()) lineas.push(`📍 ${d.ubicacion.trim()}`)
   if (d.tipo?.trim() && d.tipo.trim().toLowerCase() !== 'común' && d.tipo.trim().toLowerCase() !== 'comun') lineas.push(`🏷️ ${d.tipo.trim()}`)

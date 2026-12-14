@@ -1,5 +1,6 @@
 'use client'
 
+import { textoFranja, turnosSinHora } from '@/lib/turnos-web'
 import { useMemo, useState, useTransition } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clapperboard, Lock, Sparkles, Trash2 } from 'lucide-react'
 import { aplicarCambios, cargarCalendario, cerrarRango, quitarProgramacion, reabrirBloqueo, type DatosCalendario, type DiaProg, type OpTurno, type ShowProg, type TurnoDia } from '@/app/(panel)/programacion-actions'
@@ -58,6 +59,7 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
   const tocar = (f: string) => setSel((s) => (!s || s.b ? { a: f, b: null } : { a: s.a, b: f }))
   const especiales = (datos?.turnos ?? []).filter((t) => t.desde || t.hasta)
   const sinEdicion = datos?.origen === 'negocio' && !!sede
+  const porTurno = turnosSinHora(datos?.turnos ?? [])
   const rangoTxt = rango ? (rango[0] === rango[1] ? fechaLarga(rango[0]) : `${fechaLarga(rango[0])} al ${fechaLarga(rango[1])}`) : ''
 
   const cerrarTodo = async () => {
@@ -118,7 +120,7 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
               </tr>
             </thead>
             <tbody>
-              {datos.dias.map((d) => <Fila key={d.fecha} dia={d} columnas={columnas} shows={conShows ? showsPorDia.get(d.fecha) ?? [] : null} hoy={hoy} seleccionado={enRango(d.fecha)} onTocar={() => tocar(d.fecha)} etiqueta={etiqueta} />)}
+              {datos.dias.map((d) => <Fila key={d.fecha} dia={d} columnas={columnas} shows={conShows ? showsPorDia.get(d.fecha) ?? [] : null} sinHoras={!!porTurno} hoy={hoy} seleccionado={enRango(d.fecha)} onTocar={() => tocar(d.fecha)} etiqueta={etiqueta} />)}
             </tbody>
           </table>
         </div>
@@ -157,7 +159,7 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
               <li key={b.id} className="flex flex-wrap items-center gap-2 rounded-md border border-rs-danger/30 bg-rs-danger/5 px-3 py-2 text-sm">
                 <Lock size={13} className="text-rs-danger" />
                 <span className="font-semibold">{b.sin_fin ? `Desde el ${fechaCorta(b.fecha)}, sin fin` : b.fecha_hasta ? `${fechaCorta(b.fecha)} al ${fechaCorta(b.fecha_hasta)}` : fechaCorta(b.fecha)}</span>
-                <span className="text-xs text-rs-muted">{b.hora_desde && b.hora_hasta ? `${b.hora_desde} a ${b.hora_hasta} hs` : 'todo el día'}{b.motivo ? ` · ${b.motivo}` : ''}</span>
+                <span className="text-xs text-rs-muted">{b.hora_desde && b.hora_hasta ? (porTurno ? textoFranja(porTurno, b.hora_desde, b.hora_hasta) : `${b.hora_desde} a ${b.hora_hasta} hs`) : 'todo el día'}{b.motivo ? ` · ${b.motivo}` : ''}</span>
                 <button type="button" className="btn btn-sm ml-auto" disabled={pend} onClick={() => ejecutar(() => reabrirBloqueo(b.id), 'Reabierto')}>Reabrir</button>
               </li>
             ))}
@@ -172,7 +174,7 @@ export default function CalendarioProgramacion({ hoy, desde: d0, hasta: h0, nego
   )
 }
 
-function Fila({ dia, columnas, shows, hoy, seleccionado, onTocar, etiqueta }: { dia: DiaProg; columnas: string[]; shows: ShowProg[] | null; hoy: string; seleccionado: boolean; onTocar: () => void; etiqueta: Map<string, string> }) {
+function Fila({ dia, columnas, shows, hoy, seleccionado, onTocar, etiqueta, sinHoras }: { sinHoras: boolean; dia: DiaProg; columnas: string[]; shows: ShowProg[] | null; hoy: string; seleccionado: boolean; onTocar: () => void; etiqueta: Map<string, string> }) {
   const pasado = dia.fecha < hoy
   return (
     <tr onClick={onTocar} data-dia={dia.fecha} aria-selected={seleccionado} className={'cursor-pointer border-b border-rs-border/60 align-top transition ' + (seleccionado ? 'bg-rs-lime/10 ' : 'hover:bg-rs-raised/40 ') + (pasado ? 'opacity-50' : '')}>
@@ -187,7 +189,7 @@ function Fila({ dia, columnas, shows, hoy, seleccionado, onTocar, etiqueta }: { 
               {shows.map((s) => (
                 <li key={s.id} className={'rounded-md border border-rs-lime/40 bg-rs-lime/5 px-2 py-1 text-xs ' + (s.visible ? '' : 'opacity-60')} data-show-cal={s.titulo}>
                   <span className="font-semibold">{s.titulo}</span>
-                  <span className="text-rs-muted"> · {s.turnos.length ? s.turnos.join(' y ') : 'todo el día'}{s.hora ? ` · ${s.hora} hs` : ''}{s.visible ? '' : ' · oculto'}</span>
+                  <span className="text-rs-muted"> · {s.turnos.length ? s.turnos.join(' y ') : 'todo el día'}{s.hora && !sinHoras ? ` · ${s.hora} hs` : ''}{s.visible ? '' : ' · oculto'}</span>
                 </li>
               ))}
             </ul>

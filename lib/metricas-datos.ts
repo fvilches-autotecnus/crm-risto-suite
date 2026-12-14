@@ -2,6 +2,7 @@ import 'server-only'
 import type { getContexto } from '@/lib/context'
 import { sumarDias } from '@/lib/fechas'
 import { calcularMetricas, type FilaReserva, type Metricas } from '@/lib/metricas'
+import { cargarPorTurno, conTurno } from '@/lib/turnos-servidor'
 import { calcularMetricasPedidos, clavePedido, topProductos, type FilaItemPedido, type FilaPedido, type MetricasPedidos } from '@/lib/metricas-pedidos'
 
 type Ctx = Awaited<ReturnType<typeof getContexto>>
@@ -12,7 +13,7 @@ export const diasEntre = (desde: string, hasta: string) => Math.round((Date.pars
 /** Métricas de reservas del período [desde, hasta] (RLS + sede elegida). */
 export async function cargarReservas(ctx: Ctx, desde: string, hasta: string): Promise<Metricas> {
   const { supabase, negocio, sede } = ctx
-  let q = supabase.from('reservas').select('cliente_id, fecha, hora, cantidad_personas, estado, sucursal_id').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', desde).lte('fecha', hasta)
+  let q = supabase.from('reservas').select('cliente_id, fecha, hora, cantidad_personas, estado, sucursal_id, turno_origen:datos_origen->>turno').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', desde).lte('fecha', hasta)
   if (sede) q = q.eq('sucursal_id', sede.id)
   const { data } = await q.limit(20000)
   const periodo = (data ?? []) as FilaReserva[]
@@ -25,7 +26,8 @@ export async function cargarReservas(ctx: Ctx, desde: string, hasta: string): Pr
     const { data: prev } = await p.limit(5000)
     for (const r of prev ?? []) if (r.cliente_id) previos.add(r.cliente_id)
   }
-  return calcularMetricas(periodo, previos, diasEntre(desde, hasta), hasta)
+  const porTurno = await cargarPorTurno(supabase, negocio.id)
+  return { ...calcularMetricas(conTurno(periodo, porTurno), previos, diasEntre(desde, hasta), hasta), porTurno: !!porTurno }
 }
 
 /** Métricas de pedidos del período [desde, hasta] (los pedidos no tienen sede: son los de todo el negocio). */

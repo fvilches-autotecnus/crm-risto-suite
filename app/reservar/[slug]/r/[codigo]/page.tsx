@@ -6,6 +6,8 @@ import { varianteDe } from '@/lib/idioma'
 import { iconosMarca, origenCrm, urlAbsoluta, variablesMarca, type Marca } from '@/lib/marca'
 import { marcaDeReserva } from '@/lib/sitio-reservas'
 import { createAdminClient } from '@/lib/supabase/server'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 
 // Página del link de una reserva: ver, cancelar o modificar, con la marca del local. No se guarda en caché (depende del código) y no se indexa.
 export const dynamic = 'force-dynamic'
@@ -52,6 +54,8 @@ export default async function ReservaPage({ params }: Params) {
   const admin = createAdminClient()
   const [{ data: neg }, { data: cal }] = await Promise.all([admin.from('negocios').select('id, zona_horaria').eq('slug', slug).maybeSingle(), admin.rpc('web_calendario', { p: { negocio: slug } })])
   const { data: cfgWeb } = neg?.id ? await admin.from('reservas_web_config').select('ubicacion_automatica').eq('negocio_id', neg.id).maybeSingle() : { data: null }
+  const porTurno = neg?.id ? await cargarPorTurno(admin, neg.id as string) : null
+  if (porTurno) info.reserva.turno = turnoDe(porTurno, info.reserva)
   const cerr = ((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}
   return conMarca(<GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} ubicacionAutomatica={cfgWeb?.ubicacion_automatica === true} marca={marca} logoRisto={`${origenCrm()}/logo.jpeg`} />)
 }

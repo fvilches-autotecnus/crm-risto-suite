@@ -42,6 +42,10 @@ export interface PagoSena {
 }
 
 export interface Reserva {
+  /** Turno anotado al importarla desde una planilla (las que no traen hora). */
+  turno_origen?: string | null
+  /** Turno a mostrar en lugar de la hora: solo en negocios que trabajan sin horarios (lo pone conTurno en el servidor). */
+  turno?: string | null
   id: string
   numero: number
   numero_sede?: number | null   // número propio de la sede (si la sede numera por su cuenta)
@@ -78,7 +82,7 @@ export interface Reserva {
 export const numeroVisible = (r: { numero: number; numero_sede?: number | null }) => r.numero_sede ?? r.numero
 
 export const RESERVA_COLS =
-  'id, numero, numero_sede, cliente_id, sucursal_id, ubicacion, cliente_nombre, cliente_telefono, fecha, hora, cantidad_personas, tipo_reserva, observaciones, estado, es_manual, cumpleanos_dia, cumpleanos_mes, texto_original, motivo_cancelacion, monto_sena, asistio_en, asistencia_personas, mesa_anotada, rrpp, opcion, campana, creado_en, pago:datos_origen->mp'
+  'id, numero, numero_sede, cliente_id, sucursal_id, ubicacion, cliente_nombre, cliente_telefono, fecha, hora, cantidad_personas, tipo_reserva, observaciones, estado, es_manual, cumpleanos_dia, cumpleanos_mes, texto_original, motivo_cancelacion, monto_sena, asistio_en, asistencia_personas, mesa_anotada, rrpp, opcion, campana, creado_en, pago:datos_origen->mp, turno_origen:datos_origen->>turno'
 
 /** Huella de la situación de la reserva para el aviso de seña: cancelada, o día + hora + personas (el estado no cuenta: confirmarla de nuevo no reabre el aviso). */
 export const firmaSena = (r: Pick<Reserva, 'estado' | 'fecha' | 'hora' | 'cantidad_personas'>) => (r.estado === 'cancelada' ? 'cancelada' : `${r.fecha ?? ''}|${r.hora ? r.hora.slice(0, 5) : ''}|${r.cantidad_personas ?? ''}`)

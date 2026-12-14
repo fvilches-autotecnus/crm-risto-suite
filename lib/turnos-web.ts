@@ -105,14 +105,74 @@ export function turnoDeReserva(turnos: TurnoWeb[], r: { fecha: string | null; ho
   const delDia = r.fecha ? turnosDelDia(turnos, r.fecha) : []
   const base = delDia.length ? delDia : turnos
   const delTipo = base.filter((t) => !t.tipos || (!!r.tipo_reserva && t.tipos.includes(r.tipo_reserva)))
-  const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
   let mejor: string | null = null, distancia = Infinity
   for (const t of delTipo.length ? delTipo : base) for (const h of t.horas) {
-    const d = Math.abs(minutos(hora) - minutos(h))
-    const circular = Math.min(d, 1440 - d) // 00:30 queda cerca de las 23:30
-    if (circular < distancia) { distancia = circular; mejor = t.nombre }
+    const d = distanciaHoras(hora, h)
+    if (d < distancia) { distancia = d; mejor = t.nombre }
   }
   return mejor?.toUpperCase() ?? null
+}
+
+/** Minutos entre dos horarios HH:MM, dando la vuelta al reloj (00:30 queda cerca de las 23:30). */
+function distanciaHoras(a: string, b: string): number {
+  const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
+  const d = Math.abs(minutos(a) - minutos(b))
+  return Math.min(d, 1440 - d)
+}
+
+/** Turno que se elige al cargar una reserva en un negocio que no trabaja con horarios: su nombre y la hora que se guarda por detrás. */
+export interface TurnoElegible { nombre: string; hora: string }
+
+/**
+ * Los turnos de un negocio que trabaja por turno (todos sus turnos están marcados "sin hora"); null si usa horarios.
+ * En esos negocios el panel muestra y pide el turno en lugar de la hora.
+ */
+export function turnosSinHora(turnos: TurnoWeb[]): TurnoElegible[] | null {
+  if (!turnos.length || !turnos.every((t) => t.sin_hora)) return null
+  const porNombre = new Map<string, TurnoElegible>()
+  for (const t of [...turnos].sort((a, b) => a.horas[0].localeCompare(b.horas[0]))) {
+    const clave = t.nombre.toUpperCase()
+    if (!porNombre.has(clave)) porNombre.set(clave, { nombre: clave.charAt(0) + clave.slice(1).toLowerCase(), hora: t.horas[0] })
+  }
+  return [...porNombre.values()]
+}
+
+/** El turno de una reserva: por su hora (la más cercana) y, si no tiene, por lo anotado al importarla. */
+export function turnoDe(turnos: TurnoElegible[], r: { hora?: string | null; turno_origen?: string | null }): string | null {
+  const hora = r.hora?.slice(0, 5)
+  if (!hora) {
+    const anotado = r.turno_origen?.trim()
+    return anotado ? turnos.find((t) => t.nombre.toUpperCase() === anotado.toUpperCase())?.nombre ?? anotado : null
+  }
+  return turnos.reduce((mejor, t) => (distanciaHoras(hora, t.hora) < distanciaHoras(hora, mejor.hora) ? t : mejor), turnos[0])?.nombre ?? null
+}
+
+/** La hora con la que cuenta una reserva: la suya o, si no tiene, la del turno que traía anotado (las importadas de una planilla). */
+export function horaDeTurno(turnos: TurnoElegible[] | null | undefined, r: { hora?: string | null; turno_origen?: string | null }): string | null {
+  if (r.hora || !turnos) return r.hora ?? null
+  const anotado = r.turno_origen?.trim().toUpperCase()
+  return turnos.find((t) => t.nombre.toUpperCase() === anotado)?.hora ?? null
+}
+
+/** Los turnos que caen dentro de una franja horaria ("Almuerzo", "Almuerzo y Cena"); null si no cae ninguno. */
+export function turnosDeFranja(turnos: TurnoElegible[], desde: string | null, hasta: string | null, incluyeHasta = false): string | null {
+  if (!desde || !hasta) return null
+  const d = desde.slice(0, 5), h = hasta.slice(0, 5)
+  const antesDelFin = (x: string) => x < h || (incluyeHasta && x === h)
+  const dentro = turnos.filter((t) => (d <= h ? t.hora >= d && antesDelFin(t.hora) : t.hora >= d || antesDelFin(t.hora)))
+  return dentro.length ? dentro.map((t) => t.nombre).join(' y ') : null
+}
+
+/** Una franja como se muestra: el turno en los negocios sin horarios y, si no, "20:00–22:00". null = todo el día. */
+export function textoFranja(porTurno: TurnoElegible[] | null | undefined, desde: string | null, hasta: string | null, incluyeHasta = false): string | null {
+  if (!desde || !hasta) return null
+  return (porTurno && turnosDeFranja(porTurno, desde, hasta, incluyeHasta)) || `${desde.slice(0, 5)}–${hasta.slice(0, 5)}`
+}
+
+/** Para ordenar por turno (almuerzo antes que cena; lo que no tiene turno, al final). */
+export const ordenTurno = (turnos: TurnoElegible[], turno: string | null | undefined) => {
+  const i = turnos.findIndex((t) => t.nombre === turno)
+  return i < 0 ? turnos.length : i
 }
 
 /** Los turnos guardados, leídos con tolerancia (lo que salga mal formado se ignora): para mostrarlos al editar. */

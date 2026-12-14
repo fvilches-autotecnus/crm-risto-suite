@@ -37,7 +37,7 @@ const RANGOS = [
 ]
 
 // Los filtros viven en la URL (?q=&rango=&desde=&hasta=&estado=&tipo=&turno=&ubic=&orden=): la página es un Server Component.
-export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number }) {
+export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar, porTurno = false }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number; porTurno?: boolean }) {
   const router = useRouter()
   const sp = useSearchParams()
   const [q, setQ] = useState(sp.get('q') ?? '')
@@ -98,7 +98,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
         <label className="relative">
           <ArrowDownUp size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-rs-muted" />
           <select aria-label="Ordenar por" value={orden} onChange={(e) => set({ orden: e.target.value === 'alta_desc' ? '' : e.target.value })} className="input pl-9">
-            {ORDENES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {ORDENES.map((o) => <option key={o.value} value={o.value}>{porTurno && o.value.startsWith('hora_') ? (o.value === 'hora_asc' ? 'Turno: almuerzo primero' : 'Turno: cena primero') : o.label}</option>)}
           </select>
         </label>
         <button onClick={() => refrescar(() => router.refresh())} disabled={refrescando} aria-label="Actualizar" title="Actualizar" className="btn w-9 px-0"><RefreshCw size={14} className={refrescando ? "animate-spin" : ""} /></button>

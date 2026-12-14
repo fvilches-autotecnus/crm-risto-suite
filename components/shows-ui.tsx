@@ -14,11 +14,11 @@ import { fechaLarga, horaCorta } from '@/lib/fechas'
 import { origenPublico } from '@/lib/origen-reservas'
 import { MODALIDADES, enlaceReservaShow, modalidadDe, type ModalidadShow, type Show } from '@/lib/shows'
 
-interface Props { shows: Show[]; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; slug: string; negocio: string; hoy: string; puedeEscribir: boolean; puedeEliminar: boolean }
+interface Props { shows: Show[]; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; slug: string; negocio: string; hoy: string; puedeEscribir: boolean; puedeEliminar: boolean; /** Negocio que no trabaja con horarios: no se pide ni se muestra la hora del show. */ sinHoras?: boolean }
 type TipoShow = { clave: string; etiqueta: string }
 type Dialogo = { show?: Show }
 
-export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slug, negocio, hoy, puedeEscribir, puedeEliminar }: Props) {
+export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slug, negocio, hoy, puedeEscribir, puedeEliminar, sinHoras = false }: Props) {
   const toast = useToast()
   const confirmar = useConfirm()
   const [pend, start] = useTransition()
@@ -73,7 +73,7 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slu
                     <h2 className="font-semibold">{s.titulo}</h2>
                     {!s.visible && <span className="badge bg-rs-warn/15 text-rs-warn">Oculto</span>}
                   </div>
-                  <p className="text-sm text-rs-muted">{fechaLarga(s.fecha)}{s.hora ? ` · ${horaCorta(s.hora)} hs` : ''}</p>
+                  <p className="text-sm text-rs-muted">{fechaLarga(s.fecha)}{s.hora && !sinHoras ? ` · ${horaCorta(s.hora)} hs` : ''}</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                     <span className="badge bg-rs-raised text-rs-text"><MapPin size={11} className="mr-1 inline" />{ubic ?? 'Todo el local'}</span>
                     {!!s.turnos?.length && <span className="badge bg-rs-raised text-rs-text" data-show-turnos={s.titulo}>Solo en {s.turnos.join(' y ')}</span>}
@@ -95,12 +95,12 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slu
         </ul>
       )}
 
-      {modal && <ModalShow show={modal.show} ubicaciones={ubicaciones} turnosSitio={turnosSitio} tipos={tipos} onClose={() => setModal(null)} />}
+      {modal && <ModalShow sinHoras={sinHoras} show={modal.show} ubicaciones={ubicaciones} turnosSitio={turnosSitio} tipos={tipos} onClose={() => setModal(null)} />}
     </div>
   )
 }
 
-function ModalShow({ show, ubicaciones, turnosSitio, tipos, onClose }: { show?: Show; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; onClose: () => void }) {
+function ModalShow({ show, ubicaciones, turnosSitio, tipos, onClose, sinHoras }: { sinHoras: boolean; show?: Show; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; onClose: () => void }) {
   const toast = useToast()
   const { state, pending, formProps } = useAccionFormulario(guardarShow)
   const campo = useCampoImagen({ inicial: show?.imagen_path, subir: subirImagenShow, descartar: descartarImagenShow, palabra: 'imagen', lado: 1400 })
@@ -119,7 +119,7 @@ function ModalShow({ show, ubicaciones, turnosSitio, tipos, onClose }: { show?: 
         {show && <input type="hidden" name="id" value={show.id} />}
         <div className="col-span-2"><label className="label" htmlFor="s_titulo">Nombre del show *</label><input id="s_titulo" name="titulo" defaultValue={show?.titulo ?? ''} maxLength={100} className="input w-full" required /></div>
         <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor="s_fecha">Fecha *</label><FechaInput id="s_fecha" name="fecha" defaultValue={show?.fecha ?? ''} required /></div>
-        <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor="s_hora">Hora (opcional)</label><HoraInput id="s_hora" name="hora" defaultValue={show?.hora?.slice(0, 5) ?? ''} /></div>
+        {sinHoras ? <input type="hidden" name="hora" defaultValue={show?.hora?.slice(0, 5) ?? ''} /> : <div className="col-span-2 sm:col-span-1"><label className="label" htmlFor="s_hora">Hora (opcional)</label><HoraInput id="s_hora" name="hora" defaultValue={show?.hora?.slice(0, 5) ?? ''} /></div>}
         {(turnosSitio.length > 0 || turnos.length > 0) && (
           <div className="col-span-2" data-show-turnos-campo>
             <span className="label">Turno {turnos.length === 0 && <span className="font-normal text-rs-muted">(ninguno marcado = todo el día)</span>}</span>

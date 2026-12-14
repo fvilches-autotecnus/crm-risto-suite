@@ -1,4 +1,6 @@
 import 'server-only'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 import { createHash } from 'node:crypto'
 import type { Contexto } from '@/lib/context'
 import { fechaCorta, hoyEn } from '@/lib/fechas'
@@ -26,15 +28,18 @@ export async function armarDatosCliente(ctx: Contexto, clienteId: string): Promi
   if (!c) return null
   const conPedidos = ctx.modulosActivos.pedidos, conResenas = ctx.modulosActivos.resenas, conConsultas = ctx.modulosActivos.consultas
   const [rs, pd, rv, cq, et, vo] = await Promise.all([
-    supabase.from('reservas').select('fecha, hora, cantidad_personas, tipo_reserva, estado, ubicacion, observaciones').eq('cliente_id', clienteId).is('eliminado_en', null).order('fecha', { ascending: false }).limit(120),
+    supabase.from('reservas').select('fecha, hora, cantidad_personas, tipo_reserva, estado, ubicacion, observaciones, turno_origen:datos_origen->>turno').eq('cliente_id', clienteId).is('eliminado_en', null).order('fecha', { ascending: false }).limit(120),
     conPedidos ? supabase.from('pedidos').select('creado_en, tipo, estado, total, items:pedido_items(nombre, cantidad)').eq('negocio_id', negocio.id).eq('cliente_id', clienteId).order('creado_en', { ascending: false }).limit(60) : Promise.resolve({ data: [] }),
     conResenas ? supabase.from('resenas').select('puntaje, comentario, fecha').eq('negocio_id', negocio.id).eq('cliente_id', clienteId).order('fecha', { ascending: false }).limit(8) : Promise.resolve({ data: [] }),
     conConsultas && c.telefono ? supabase.from('consultas_reclamos').select('tipo, estado, mensaje, creado_en').eq('negocio_id', negocio.id).eq('telefono', c.telefono).order('creado_en', { ascending: false }).limit(6) : Promise.resolve({ data: [] }),
     supabase.from('cliente_etiquetas').select('etiquetas(nombre)').eq('cliente_id', clienteId),
     ctx.modulosActivos.vouchers ? supabase.from('vouchers').select('estado').eq('negocio_id', negocio.id).eq('cliente_id', clienteId).limit(50) : Promise.resolve({ data: [] }),
   ])
-  type R = { fecha: string | null; hora: string | null; cantidad_personas: number | null; tipo_reserva: string | null; estado: string; ubicacion: string | null; observaciones: string | null }
+  type R = { fecha: string | null; hora: string | null; turno_origen?: string | null; cantidad_personas: number | null; tipo_reserva: string | null; estado: string; ubicacion: string | null; observaciones: string | null }
   const reservas = (rs.data ?? []) as R[]
+  const porTurno = await cargarPorTurno(supabase, negocio.id)
+  // cuándo viene: el turno en negocios sin horarios, la hora en el resto
+  const momento = (r: R) => (porTurno ? turnoDe(porTurno, r) : r.hora?.slice(0, 5) ?? null)
   const asistidas = reservas.filter((r) => r.fecha && r.fecha <= hoy && !['cancelada', 'no_show'].includes(r.estado))
   const futuras = reservas.filter((r) => r.fecha && r.fecha >= hoy && !['cancelada', 'no_show'].includes(r.estado)).sort((a, b) => a.fecha!.localeCompare(b.fecha!))
   const canceladas = reservas.filter((r) => r.estado === 'cancelada').length, noShows = reservas.filter((r) => r.estado === 'no_show').length
@@ -48,13 +53,13 @@ export async function armarDatosCliente(ctx: Contexto, clienteId: string): Promi
   L.push(`RESERVAS: ${asistidas.length} anteriores (sin canceladas ni no-show), ${canceladas} canceladas, ${noShows} no-show, ${futuras.length} próximas.`)
   if (fechas.length) {
     L.push(`Primera reserva: ${fechaCorta(fechas[0])}. Última: ${fechaCorta(fechas[fechas.length - 1])} (hace ${dias(fechas[fechas.length - 1], hoy)} días).`)
-    const dia = masFrecuente(asistidas.map((r) => DIAS[diaSemana(r.fecha!)])), hora = masFrecuente(asistidas.filter((r) => r.hora).map((r) => r.hora!.slice(0, 5)))
+    const dia = masFrecuente(asistidas.map((r) => DIAS[diaSemana(r.fecha!)])), hora = masFrecuente(asistidas.map(momento).filter((m): m is string => !!m))
     const ub = masFrecuente(asistidas.filter((r) => r.ubicacion).map((r) => r.ubicacion!)), tipo = masFrecuente(asistidas.filter((r) => r.tipo_reserva).map((r) => r.tipo_reserva!))
     const pers = asistidas.filter((r) => r.cantidad_personas).map((r) => r.cantidad_personas!)
-    L.push(`Costumbres (solo si se repiten): ${[dia && `suele venir los ${dia.valor} (${dia.veces} veces)`, hora && `a las ${hora.valor} (${hora.veces} veces)`, ub && `pide ${ub.valor} (${ub.veces} veces)`, tipo && `tipo de reserva ${tipo.valor} (${tipo.veces} veces)`].filter(Boolean).join('; ') || 'ninguna que se repita'}.`)
+    L.push(`Costumbres (solo si se repiten): ${[dia && `suele venir los ${dia.valor} (${dia.veces} veces)`, hora && `${porTurno ? 'en el turno' : 'a las'} ${hora.valor} (${hora.veces} veces)`, ub && `pide ${ub.valor} (${ub.veces} veces)`, tipo && `tipo de reserva ${tipo.valor} (${tipo.veces} veces)`].filter(Boolean).join('; ') || 'ninguna que se repita'}.`)
     if (pers.length) L.push(`Personas por reserva: promedio ${(pers.reduce((s, n) => s + n, 0) / pers.length).toFixed(1)} (mínimo ${Math.min(...pers)}, máximo ${Math.max(...pers)}).`)
   }
-  if (futuras[0]) L.push(`Próxima reserva: ${fechaCorta(futuras[0].fecha)}${futuras[0].hora ? ' ' + futuras[0].hora.slice(0, 5) : ''}, ${futuras[0].cantidad_personas ?? '?'} personas${futuras[0].ubicacion ? ', ' + futuras[0].ubicacion : ''}${futuras[0].tipo_reserva && futuras[0].tipo_reserva !== 'comun' ? ', tipo ' + futuras[0].tipo_reserva : ''}.`)
+  if (futuras[0]) L.push(`Próxima reserva: ${fechaCorta(futuras[0].fecha)}${momento(futuras[0]) ? ' ' + momento(futuras[0]) : ''}, ${futuras[0].cantidad_personas ?? '?'} personas${futuras[0].ubicacion ? ', ' + futuras[0].ubicacion : ''}${futuras[0].tipo_reserva && futuras[0].tipo_reserva !== 'comun' ? ', tipo ' + futuras[0].tipo_reserva : ''}.`)
   const obs = reservas.filter((r) => limpio(r.observaciones).length >= 3).slice(0, 12)
   if (obs.length) L.push(`Observaciones que dejó en sus reservas (las más recientes primero):\n${obs.map((r) => `- [${r.fecha ? fechaCorta(r.fecha) : 's/f'}] ${limpio(r.observaciones)}`).join('\n')}`)
 

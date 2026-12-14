@@ -1,3 +1,4 @@
+import { cargarPorTurno } from '@/lib/turnos-servidor'
 import { redirect } from 'next/navigation'
 import ShowsAdmin from '@/components/shows-ui'
 import { getContexto } from '@/lib/context'
@@ -20,6 +21,7 @@ export default async function ShowsPage() {
   for (const l of [cfg?.turnos, ...(sedes ?? []).map((s) => s.turnos)]) for (const t of Array.isArray(l) ? l : []) { const n = String((t as { nombre?: unknown })?.nombre ?? '').trim(); if (n && !turnos.some((x) => x.toLowerCase() === n.toLowerCase())) turnos.push(n) }
   return (
     <ShowsAdmin
+      sinHoras={!!(await cargarPorTurno(supabase, negocio.id))}
       shows={(shows ?? []) as Show[]} ubicaciones={ubic ?? []} turnosSitio={turnos} tipos={tipos ?? []} slug={negocio.slug} negocio={negocio.nombre} hoy={hoyEn(negocio.zona_horaria)}
       puedeEscribir={ctx.puedeEscribir} puedeEliminar={ctx.puedeAdministrar}
     />

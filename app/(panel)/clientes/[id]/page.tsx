@@ -3,6 +3,8 @@ import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { getContexto } from '@/lib/context'
 import { fechaCorta, fechaHoraCorta, horaCorta } from '@/lib/fechas'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 import { ESTADOS_PEDIDO, dinero, labelEntrega } from '@/lib/pedidos'
 import { labelTipo } from '@/lib/reservas'
 import { cargarTiposReserva } from '@/lib/config-reservas-servidor'
@@ -38,10 +40,12 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
 
   const { data: reservas } = await supabase
     .from('reservas')
-    .select('id, numero, numero_sede, fecha, hora, cantidad_personas, tipo_reserva, estado, observaciones')
+    .select('id, numero, numero_sede, fecha, hora, cantidad_personas, tipo_reserva, estado, observaciones, turno_origen:datos_origen->>turno')
     .eq('cliente_id', id)
     .is('eliminado_en', null)
     .order('fecha', { ascending: false, nullsFirst: true })
+
+  const porTurno = await cargarPorTurno(supabase, negocio.id)
 
   const { data: pedidosDb } = ctx.modulosActivos.pedidos
     ? await supabase
@@ -215,7 +219,7 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[560px]">
             <thead className="border-b border-rs-border">
-              <tr><th className="th">#</th><th className="th">Fecha</th><th className="th">Hora</th><th className="th">Personas</th><th className="th">Tipo</th><th className="th">Estado</th></tr>
+              <tr><th className="th">#</th><th className="th">Fecha</th><th className="th">{porTurno ? 'Turno' : 'Hora'}</th><th className="th">Personas</th><th className="th">Tipo</th><th className="th">Estado</th></tr>
             </thead>
             <tbody>
               {(reservas ?? []).length === 0 && <tr><td colSpan={6} className="td py-8 text-center text-rs-muted">Sin reservas.</td></tr>}
@@ -223,7 +227,7 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
                 <tr key={r.id} className="border-b border-rs-border/60 last:border-0">
                   <td className="td font-semibold text-rs-lime">#{r.numero_sede ?? r.numero}</td>
                   <td className="td">{fechaCorta(r.fecha)}</td>
-                  <td className="td">{horaCorta(r.hora)}</td>
+                  <td className="td">{porTurno ? turnoDe(porTurno, r) ?? '—' : horaCorta(r.hora)}</td>
                   <td className="td">{r.cantidad_personas ?? '—'}</td>
                   <td className="td text-rs-muted">{labelTipo(r.tipo_reserva, etiquetasTipo)}</td>
                   <td className="td"><EstadoBadge estado={r.estado} /></td>

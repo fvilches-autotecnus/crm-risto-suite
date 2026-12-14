@@ -4,6 +4,8 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { ESTADOS_OCUPAN } from '@/lib/reservas'
 import { textoDias } from '@/lib/dias'
 import { fechaCorta } from '@/lib/fechas'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { horaDeTurno, textoFranja, type TurnoElegible } from '@/lib/turnos-web'
 
 /** Una regla de aforo: tope de personas para una sede / ubicación / franja horaria (null = todas / todo el día). */
 export interface ReglaAforo {
@@ -21,21 +23,20 @@ export interface ReglaAforo {
 }
 export interface UsoAforo extends ReglaAforo { usado: number }
 
-const hhmm = (h: string | null) => (h ? h.slice(0, 5) : '')
 const hms = (h: string) => (h.length === 5 ? h + ':00' : h)
 
-/** Turno de una regla: su franja horaria ("20:30–21:00") o "Todo el día". Sirve para agrupar el aforo del dashboard. */
-export const turnoRegla = (r: Pick<ReglaAforo, 'hora_desde' | 'hora_hasta'>): string => (r.hora_desde && r.hora_hasta ? `${hhmm(r.hora_desde)}–${hhmm(r.hora_hasta)}` : 'Todo el día')
+/** Turno de una regla: su franja horaria ("20:30–21:00", o el nombre del turno en negocios sin horarios) o "Todo el día". Sirve para agrupar el aforo del dashboard. */
+export const turnoRegla = (r: Pick<ReglaAforo, 'hora_desde' | 'hora_hasta' | 'incluye_hasta'>, porTurno?: TurnoElegible[] | null): string => textoFranja(porTurno, r.hora_desde, r.hora_hasta, r.incluye_hasta === true) ?? 'Todo el día'
 
 /** Con `conHora = false` devuelve solo el "dónde" (sede, ubicación, días, fechas), sin la franja: para mostrarla aparte, como título del turno. */
-export function etiquetaRegla(r: Pick<ReglaAforo, 'sucursal_id' | 'ubicacion' | 'hora_desde' | 'hora_hasta' | 'dias_semana' | 'fecha_desde' | 'fecha_hasta'>, nombreSede: (id: string) => string, conHora = true): string {
+export function etiquetaRegla(r: Pick<ReglaAforo, 'sucursal_id' | 'ubicacion' | 'hora_desde' | 'hora_hasta' | 'dias_semana' | 'fecha_desde' | 'fecha_hasta' | 'incluye_hasta'>, nombreSede: (id: string) => string, conHora = true, porTurno?: TurnoElegible[] | null): string {
   const partes: string[] = []
   if (r.sucursal_id) partes.push(nombreSede(r.sucursal_id))
   if (r.ubicacion) partes.push(r.ubicacion)
   const dias = textoDias(r.dias_semana); if (dias) partes.push(dias)
   if (r.fecha_desde && r.fecha_hasta) partes.push(r.fecha_desde === r.fecha_hasta ? fechaCorta(r.fecha_desde) : `${fechaCorta(r.fecha_desde)} al ${fechaCorta(r.fecha_hasta)}`)
   if (!conHora) return partes.length ? partes.join(' · ') : 'Total'
-  partes.push(r.hora_desde && r.hora_hasta ? `${hhmm(r.hora_desde)}–${hhmm(r.hora_hasta)}` : 'todo el día')
+  partes.push(textoFranja(porTurno, r.hora_desde, r.hora_hasta, r.incluye_hasta === true) ?? 'todo el día')
   return partes.length === 1 && !r.sucursal_id && !r.ubicacion && !r.hora_desde ? 'Total del día' : partes.join(' · ')
 }
 
@@ -43,7 +44,8 @@ export function etiquetaRegla(r: Pick<ReglaAforo, 'sucursal_id' | 'ubicacion' | 
 export async function cargarReglas(ctx: Contexto): Promise<ReglaAforo[]> {
   const nombre = (id: string) => ctx.sedesTodas.find((x) => x.id === id)?.nombre ?? '—'
   const { data } = await createAdminClient().from('aforos').select('id, sucursal_id, ubicacion, hora_desde, hora_hasta, maximo, dias_semana, fecha_desde, fecha_hasta, incluye_hasta').eq('negocio_id', ctx.negocio.id).order('creado_en')
-  const reglas: ReglaAforo[] = (data ?? []).map((r) => ({ ...r, etiqueta: etiquetaRegla(r, nombre) }))
+  const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
+  const reglas: ReglaAforo[] = (data ?? []).map((r) => ({ ...r, etiqueta: etiquetaRegla(r, nombre, true, porTurno) }))
   if (ctx.negocio.aforo_maximo_reservas) reglas.unshift({ id: null, etiqueta: 'Total del día', sucursal_id: null, ubicacion: null, hora_desde: null, hora_hasta: null, maximo: ctx.negocio.aforo_maximo_reservas })
   for (const s of ctx.sedesTodas) if (s.aforo_maximo_reservas) reglas.push({ id: null, etiqueta: `Total del día · ${s.nombre}`, sucursal_id: s.id, ubicacion: null, hora_desde: null, hora_hasta: null, maximo: s.aforo_maximo_reservas })
   return reglas
@@ -76,9 +78,11 @@ export function aplica(r: ReglaAforo, d: DatosReserva): boolean {
 export async function usoPorRegla(ctx: Contexto, fecha: string, reglas: ReglaAforo[], excluirReservaId?: string): Promise<UsoAforo[]> {
   const { data } = await createAdminClient()
     .from('reservas')
-    .select('id, sucursal_id, ubicacion, hora, cantidad_personas')
+    .select('id, sucursal_id, ubicacion, hora, cantidad_personas, turno_origen:datos_origen->>turno')
     .eq('negocio_id', ctx.negocio.id).eq('fecha', fecha).is('eliminado_en', null).in('estado', ESTADOS_OCUPAN)
-  const filas = (data ?? []).filter((r) => r.id !== excluirReservaId)
+  // negocios sin horarios: las importadas no traen hora, pero sí el turno; sin esto no sumarían en ninguna franja
+  const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
+  const filas = (data ?? []).filter((r) => r.id !== excluirReservaId).map((r) => ({ ...r, hora: horaDeTurno(porTurno, r) }))
   reglas = reglas.filter((g) => vigente(g, fecha))
   return reglas.map((g) => ({ ...g, usado: filas.filter((r) => aplica(g, r)).reduce((s, r) => s + (r.cantidad_personas ?? 0), 0) }))
 }

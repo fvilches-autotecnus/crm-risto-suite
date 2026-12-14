@@ -119,7 +119,7 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
         </div>
         <div className="reveal card card-hover p-4 sm:p-5" style={{ ['--i' as string]: 3 }}>
           <div className="text-2xl font-bold tabular-nums text-rs-ok sm:text-3xl">{m.horarioTop ?? '—'}</div>
-          <div className="card-title mt-3">Horario top</div><div className="mt-1 text-xs text-rs-muted/80">el más reservado</div>
+          <div className="card-title mt-3">{m.porTurno ? 'Turno top' : 'Horario top'}</div><div className="mt-1 text-xs text-rs-muted/80">el más reservado</div>
         </div>
       </div>
 
@@ -142,7 +142,7 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
             <GraficoColumnas datos={g.porDiaSemana} unidad={unidad} titulo={`${Unidad} por día de la semana`} />
           </TarjetaGrafico>
         )}
-        <TarjetaGrafico i={5} titulo={`Horarios más reservados — ${rotulo}`} vacio={m.porHorario.length === 0} columnas={['Horario', 'Reservas']} filas={m.porHorario.map((d) => [d.etiqueta, d.valor])}>
+        <TarjetaGrafico i={5} titulo={`${m.porTurno ? 'Turnos' : 'Horarios'} más reservados — ${rotulo}`} vacio={m.porHorario.length === 0} columnas={[m.porTurno ? 'Turno' : 'Horario', 'Reservas']} filas={m.porHorario.map((d) => [d.etiqueta, d.valor])}>
           <BarrasHorizontales datos={m.porHorario} />
         </TarjetaGrafico>
         <TarjetaGrafico i={6} titulo={`${Unidad} por estado — ${rotulo}`} vacio={g.porEstado.length === 0} columnas={['Estado', Unidad]} filas={g.porEstado.map((d) => [labelEstado(d.estado), d.valor])}>

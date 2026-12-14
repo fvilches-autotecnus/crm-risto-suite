@@ -1,4 +1,6 @@
 import 'server-only'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 import { createAdminClient } from '@/lib/supabase/server'
 import { ESTADOS_AVISO, ESTADOS_AVISO_POR_DEFECTO, labelTipo, type EstadoAviso } from '@/lib/reservas'
 import { textoEquipo } from '@/lib/texto-equipo'
@@ -127,6 +129,7 @@ export interface DatosAviso {
   cantidadPersonas: number | null
   fecha: string | null            // AAAA-MM-DD
   hora: string | null             // HH:MM[:SS]
+  turno?: string | null           // negocios sin horarios (lo completa avisarCambioDeEstado)
   motivoCancelacion?: string | null
   monto?: number | null
   tipoReserva?: string | null
@@ -152,7 +155,7 @@ export function armarPayload(destino: DestinoWebhook, d: DatosAviso): Record<str
   const extra = d.prueba ? { prueba: true } : {}
   // Mensaje para el equipo del local (qué acaba de pasar), listo para reenviar: un campo más del webhook
   const notificacion_equipo = (d.prueba ? '🧪 *AVISO DE PRUEBA*\n' : '') + textoEquipo({
-    evento: d.estado, estado: d.estado, numero: d.numero, nombre: d.clienteNombre, sede: d.sede, fecha: d.fecha, hora: d.hora, personas: d.cantidadPersonas,
+    evento: d.estado, estado: d.estado, numero: d.numero, nombre: d.clienteNombre, sede: d.sede, fecha: d.fecha, hora: d.hora, turno: d.turno, personas: d.cantidadPersonas,
     ubicacion: d.ubicacion, tipo: d.tipoReserva ? (d.tipoEtiqueta || labelTipo(d.tipoReserva)) : null, telefono: d.telefono, monto: d.monto, observaciones: d.observaciones, motivo: d.motivoCancelacion,
   })
   if (destino === 'botconversa') {
@@ -226,7 +229,8 @@ export async function avisarCambioDeEstado(input: DatosAviso & { negocioId: stri
   if (input.sedeId ? sinWa.sedes[input.sedeId] === true : sinWa.negocio) return 'no_disponible'
   const c = await leer(input.negocioId, input.sedeId)
   if (!listo(c) || !c.estados.includes(input.estado)) return 'no_disponible'
-  return (await llamar(c, armarPayload(c.destino, input))).ok ? 'enviado' : 'fallo'
+  const porTurno = await cargarPorTurno(createAdminClient(), input.negocioId)
+  return (await llamar(c, armarPayload(c.destino, { ...input, turno: porTurno ? turnoDe(porTurno, input) : null }))).ok ? 'enviado' : 'fallo'
 }
 
 /** Envía un aviso de ejemplo (marcado con prueba: true) al teléfono indicado, para armar y probar el flujo del otro lado. */

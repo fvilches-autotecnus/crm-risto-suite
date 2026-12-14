@@ -1,6 +1,8 @@
 import 'server-only'
 import type { Contexto } from '@/lib/context'
 import type { HerramientaIA } from '@/lib/ia'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { turnoDe } from '@/lib/turnos-web'
 import { fechaCorta, finDiaEn, hoyEn, inicioDiaEn, sumarDias, zonaOk } from '@/lib/fechas'
 import { claveNombre } from '@/lib/metricas-pedidos'
 import { dinero } from '@/lib/pedidos'
@@ -123,19 +125,20 @@ export async function ejecutarHerramienta(ctx: Contexto, nombre: string, a: Reco
 
   if (nombre === 'reservas') {
     const p = periodo(a, hoy); if ('error' in p) return { modelo: { error: p.error } }
-    const { filas, truncado } = await leerTodo<{ fecha: string; hora: string | null; cantidad_personas: number | null; estado: string; ubicacion: string | null; tipo_reserva: string | null }>((i, j) => {
-      let q = supabase.from('reservas').select('fecha, hora, cantidad_personas, estado, ubicacion, tipo_reserva').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', p.desde).lte('fecha', p.hasta).order('fecha').order('id').range(i, j)
+    const { filas, truncado } = await leerTodo<{ fecha: string; hora: string | null; turno_origen?: string | null; cantidad_personas: number | null; estado: string; ubicacion: string | null; tipo_reserva: string | null }>((i, j) => {
+      let q = supabase.from('reservas').select('fecha, hora, cantidad_personas, estado, ubicacion, tipo_reserva, turno_origen:datos_origen->>turno').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', p.desde).lte('fecha', p.hasta).order('fecha').order('id').range(i, j)
       if (sede) q = q.eq('sucursal_id', sede.id)
       if (typeof a.estado === 'string') q = q.eq('estado', a.estado); else if (a.incluir_canceladas !== true) q = q.neq('estado', 'cancelada')
       if (typeof a.ubicacion === 'string' && a.ubicacion) q = q.ilike('ubicacion', a.ubicacion)
       return q
     })
+    const porTurno = await cargarPorTurno(supabase, negocio.id)
     const min = entero(a.min_personas), max = entero(a.max_personas)
     const f = filas.filter((r) => (!dias?.length || dias.includes(diaSemana(r.fecha))) && (min === null || (r.cantidad_personas ?? 0) >= min) && (max === null || (r.cantidad_personas ?? 0) <= max))
     const valores = (r: (typeof f)[number]) => ({ reservas: 1, personas: r.cantidad_personas ?? 0 })
     const por = String(a.agrupar_por ?? 'ninguno')
     const claves: Record<string, (r: (typeof f)[number]) => string | null> = {
-      dia_semana: (r) => DIAS[diaSemana(r.fecha)], hora: (r) => (r.hora ? r.hora.slice(0, 2) + ':00' : 'a coordinar'), mes: (r) => r.fecha.slice(0, 7), ubicacion: (r) => r.ubicacion ?? 'sin ubicación',
+      dia_semana: (r) => DIAS[diaSemana(r.fecha)], hora: (r) => (porTurno ? turnoDe(porTurno, r) ?? 'sin turno' : r.hora ? r.hora.slice(0, 2) + ':00' : 'a coordinar'), mes: (r) => r.fecha.slice(0, 7), ubicacion: (r) => r.ubicacion ?? 'sin ubicación',
       tipo: (r) => r.tipo_reserva ?? 'sin tipo', estado: (r) => r.estado, tamano_grupo: (r) => { const n = r.cantidad_personas ?? 0; return n <= 2 ? '1-2 personas' : n <= 4 ? '3-4 personas' : n <= 6 ? '5-6 personas' : '7 o más personas' },
     }
     const grupos = claves[por] ? agrupar(f, claves[por], valores, por === 'mes' || por === 'hora' ? 'clave' : 'valor') : undefined

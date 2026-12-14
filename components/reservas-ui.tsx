@@ -17,6 +17,7 @@ import PlanoElegir from '@/components/plano-elegir'
 import { EstadoVacio, Spinner } from '@/components/ui'
 import { ThOrden, type OrdenTabla } from '@/components/th-orden'
 import { fechaCorta, fechaHoraLarga, horaCorta, hoyEn } from '@/lib/fechas'
+import { turnoDe, type TurnoElegible } from '@/lib/turnos-web'
 import { resumenPromoElegida } from '@/lib/promos'
 import { TIPOS_RESERVA, esEstadoAviso, numeroVisible, formatoMonto, labelEstado, labelTipo, type EstadoReserva, type Reserva } from '@/lib/reservas'
 import type { ChequeoAforo } from '@/lib/aforo'
@@ -69,7 +70,9 @@ export interface OpcionesSede {
   tiposEtiquetas: Record<string, string>           // clave -> nombre que configuró el negocio
   tiposActivos: string[]                            // los que se ofrecen al cargar una reserva
   alertaAforo: number                               // % del aforo a partir del cual se avisa
-  rrpp?: string[] | null                            // módulo RRPP: la lista para elegir (null = el negocio no lo usa)
+  rrpp?: string[] | null
+  /** Turnos del negocio que trabaja sin horarios: se elige y se muestra el turno en lugar de la hora. */
+  porTurno?: TurnoElegible[] | null                            // módulo RRPP: la lista para elegir (null = el negocio no lo usa)
   conPlano: boolean                                 // el negocio tiene Salón y mesas con al menos un plano: se puede elegir mesa al cargar una reserva
   ubicaciones: { nombre: string; sucursal_id: string | null }[]   // sucursal_id null = vale para todas las sedes; lista vacía = el negocio no usa ubicaciones
   aviso: { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean; porSede: Record<string, { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean }> }   // aviso al cliente por WhatsApp: del negocio y, si la sede tiene los suyos, por sede
@@ -102,7 +105,17 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
 
   const [sedeElegida, setSedeElegida] = useState<string>(reserva?.sucursal_id ?? op.sedeDefault ?? (op.sedes.length === 1 ? op.sedes[0].id : ''))
   const [fecha, setFecha] = useState(reserva ? reserva.fecha ?? '' : fechaDefault ?? '')
-  const [hora, setHora] = useState(reserva?.hora?.slice(0, 5) ?? '')
+  const [horaLibre, setHora] = useState(reserva?.hora?.slice(0, 5) ?? '')
+  // negocios sin horarios: se elige el turno; la hora que se guarda es la del turno (o la que ya tenía la reserva si no cambia de turno)
+  const [turnoInicial] = useState(() => {
+    const t = op.porTurno && reserva ? turnoDe(op.porTurno, reserva) : null
+    return op.porTurno?.some((x) => x.nombre === t) ? t! : ''
+  })
+  const [turno, setTurno] = useState(turnoInicial)
+  const hora = !op.porTurno ? horaLibre
+    : !turno ? ''
+    : turno === turnoInicial && reserva?.hora ? reserva.hora.slice(0, 5)
+    : op.porTurno.find((t) => t.nombre === turno)?.hora ?? ''
   const [personas, setPersonas] = useState(String(reserva?.cantidad_personas ?? 2))
   const [ubic, setUbic] = useState(reserva?.ubicacion ?? '')
   const [detalle, setDetalle] = useState<ChequeoAforo[]>([])
@@ -147,10 +160,21 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
         <label className="label" htmlFor="fecha">Fecha</label>
         <FechaInput id="fecha" name="fecha" value={fecha} onChange={setFecha} />
       </div>
-      <div>
-        <label className="label" htmlFor="hora">Hora</label>
-        <HoraInput id="hora" name="hora" value={hora} onChange={setHora} />
-      </div>
+      {op.porTurno ? (
+        <div>
+          <label className="label" htmlFor="turno">Turno</label>
+          <input type="hidden" name="hora" value={hora} />
+          <select id="turno" value={turno} onChange={(e) => setTurno(e.target.value)} className="input w-full">
+            <option value="">Sin definir</option>
+            {op.porTurno.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}
+          </select>
+        </div>
+      ) : (
+        <div>
+          <label className="label" htmlFor="hora">Hora</label>
+          <HoraInput id="hora" name="hora" value={horaLibre} onChange={setHora} />
+        </div>
+      )}
       {op.sedes.length > 0 && (
         <div>
           <label className="label" htmlFor="sucursal_id">Sede *</label>
@@ -254,7 +278,7 @@ export function NuevaReservaBtn({ fechaDefault, op }: { fechaDefault?: string; o
 }
 
 /** Elegir qué columnas se ven en la tabla (el número, el cliente, el estado y las acciones son fijas). Se recuerda en una cookie. */
-function SelectorColumnas({ activas, onChange, hayUbicacion, haySede, hayRrpp }: { activas: ColumnaClave[]; onChange: (c: ColumnaClave[]) => void; hayUbicacion: boolean; haySede: boolean; hayRrpp: boolean }) {
+function SelectorColumnas({ activas, onChange, hayUbicacion, haySede, hayRrpp, porTurno }: { activas: ColumnaClave[]; onChange: (c: ColumnaClave[]) => void; hayUbicacion: boolean; haySede: boolean; hayRrpp: boolean; porTurno: boolean }) {
   const [abierto, setAbierto] = useState(false)
   const disponibles = COLUMNAS_OPCIONALES.filter((c) => (c.clave !== 'ubicacion' || hayUbicacion) && (c.clave !== 'sede' || haySede) && (c.clave !== 'rrpp' || hayRrpp))
   const alternar = (c: ColumnaClave) => {
@@ -271,7 +295,7 @@ function SelectorColumnas({ activas, onChange, hayUbicacion, haySede, hayRrpp }:
           <div role="dialog" aria-label="Columnas de la tabla" className="absolute right-0 top-9 z-40 w-64 rounded-rs-lg border border-rs-control bg-rs-header p-3 shadow-2xl shadow-black/60">
             <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-rs-muted">Columnas que se ven</p>
             <p className="mb-2 text-xs text-rs-muted">Siempre se ven el número, el cliente, el estado y las acciones.</p>
-            <ul className="space-y-1">{disponibles.map((c) => <li key={c.clave}><label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-rs-raised"><input type="checkbox" checked={activas.includes(c.clave)} onChange={() => alternar(c.clave)} className="h-4 w-4 accent-[#c8e62b]" />{c.etiqueta}</label></li>)}</ul>
+            <ul className="space-y-1">{disponibles.map((c) => <li key={c.clave}><label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-rs-raised"><input type="checkbox" checked={activas.includes(c.clave)} onChange={() => alternar(c.clave)} className="h-4 w-4 accent-[#c8e62b]" />{porTurno && c.clave === 'hora' ? 'Turno' : c.etiqueta}</label></li>)}</ul>
             <button type="button" onClick={() => { onChange(COLUMNAS_DEFECTO); document.cookie = `${COLUMNAS_COOKIE}=; path=/; max-age=0` }} className="mt-2 text-xs text-rs-muted underline-offset-2 hover:text-rs-lime hover:underline">Volver a las de siempre</button>
           </div>
         </>
@@ -368,12 +392,12 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
   return (
     <>
       {/* Escritorio: tabla */}
-      <div className="hidden justify-end md:flex"><SelectorColumnas activas={cols} onChange={setCols} hayUbicacion={mostrarUbicacion} haySede={mostrarSede} hayRrpp={mostrarRrpp} /></div>
+      <div className="hidden justify-end md:flex"><SelectorColumnas activas={cols} onChange={setCols} hayUbicacion={mostrarUbicacion} haySede={mostrarSede} hayRrpp={mostrarRrpp} porTurno={!!op.porTurno} /></div>
       <div className="card hidden overflow-x-auto md:block">
         <table className="w-full">
           <thead className="sticky top-0 border-b border-rs-border bg-rs-card">
             <tr>
-              <th className="th">#</th><Th campo="nombre">Nombre</Th>{ver('telefono') && <Th campo="telefono">Tel</Th>}{mostrarSede && ver('sede') && <th className="th">Sede</th>}{ver('fecha') && <Th campo="fecha">Fecha</Th>}{ver('hora') && <Th campo="hora">Hora</Th>}
+              <th className="th">#</th><Th campo="nombre">Nombre</Th>{ver('telefono') && <Th campo="telefono">Tel</Th>}{mostrarSede && ver('sede') && <th className="th">Sede</th>}{ver('fecha') && <Th campo="fecha">Fecha</Th>}{ver('hora') && <Th campo="hora">{op.porTurno ? 'Turno' : 'Hora'}</Th>}
               {ver('personas') && <Th campo="personas" primero="desc">Personas</Th>}{ver('tipo') && <Th campo="tipo">Tipo</Th>}{mostrarUbicacion && ver('ubicacion') && <Th campo="ubicacion">Ubicación</Th>}{mostrarRrpp && ver('rrpp') && <th className="th">RRPP</th>}{ver('observaciones') && <th className="th">Observaciones</th>}<th className="th">Estado</th>{ver('alta') && <Th campo="alta" primero="desc">Alta</Th>}
               {puedeEscribir && <th className="th text-right">Acciones</th>}
             </tr>
@@ -386,7 +410,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
                 {ver('telefono') && <td className="td text-rs-muted"><TelefonoWA tel={r.cliente_telefono} /></td>}
                 {mostrarSede && ver('sede') && <td className="td text-rs-muted">{r.sucursal_id ? op.nombresSede[r.sucursal_id] ?? '—' : '—'}</td>}
                 {ver('fecha') && <td className="td">{fechaCorta(r.fecha)}</td>}
-                {ver('hora') && <td className="td">{horaCorta(r.hora)}</td>}
+                {ver('hora') && <td className="td">{op.porTurno ? r.turno ?? '—' : horaCorta(r.hora)}</td>}
                 {ver('personas') && <td className="td">{r.cantidad_personas ?? '—'}{mesas[r.id] && <a href={`/mesas?fecha=${r.fecha ?? ''}`} className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav" title="Ver en el plano del salón">Mesa {mesas[r.id]}</a>}{mesaAnotada(r) && <span className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav">Mesa {mesaAnotada(r)}</span>}</td>}
                 {ver('tipo') && <td className="td text-rs-muted">{labelTipo(r.tipo_reserva, op.tiposEtiquetas)}</td>}
                 {mostrarUbicacion && ver('ubicacion') && <td className="td text-rs-muted">{r.ubicacion ?? '—'}</td>}
@@ -408,7 +432,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold"><span className="text-rs-lime">#{numeroVisible(r)}</span> {r.cliente_nombre ?? '—'}{r.es_manual && <MarcaManual />}</p>
-                <p className="mt-0.5 text-sm text-rs-muted">{fechaCorta(r.fecha)} · {horaCorta(r.hora)}</p>
+                <p className="mt-0.5 text-sm text-rs-muted">{fechaCorta(r.fecha)} · {op.porTurno ? r.turno ?? 'sin turno' : horaCorta(r.hora)}</p>
                 <p className="text-[11px] text-rs-muted/70">Alta {fechaHoraLarga(r.creado_en, zona)}</p>
               </div>
               <div className="text-right"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></div>

@@ -4,6 +4,8 @@ import { getContexto } from '@/lib/context'
 import { fechaCorta, fechaHoraLarga, fechaLarga, hoyEn } from '@/lib/fechas'
 import { mesasPorReserva } from '@/lib/mesas-servidor'
 import { labelTipo, RESERVA_COLS, type Reserva } from '@/lib/reservas'
+import { cargarPorTurno, conTurno } from '@/lib/turnos-servidor'
+import { ordenTurno } from '@/lib/turnos-web'
 import { cargarTiposReserva } from '@/lib/config-reservas-servidor'
 import BotonImprimir from './boton-imprimir'
 
@@ -28,7 +30,12 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
   for (const r of reservas) { const k = r.ubicacion ?? 'Sin ubicación'; const v = porUbicacion.get(k) ?? { reservas: 0, personas: 0 }; porUbicacion.set(k, { reservas: v.reservas + 1, personas: v.personas + (r.cantidad_personas ?? 0) }) }
   const sinMesa = ctx.modulosActivos.mesas ? reservas.filter((r) => !mesas[r.id]).length : 0
   const estadoCorto: Record<string, string> = { nueva: 'Sin confirmar', sin_revisar: 'Sin revisar', en_revision: 'En revisión', confirmada: 'Confirmada', pendiente_pago: 'Falta pago', revisar_pago: 'Revisar pago' }
-  const horas = [...new Set(reservas.map((r) => (r.hora ? r.hora.slice(0, 5) : 'Sin hora')))]
+  // negocios sin horarios: la hoja se agrupa por turno
+  const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
+  const grupo = (r: Reserva & { turno?: string | null }) => (porTurno ? r.turno ?? 'Sin turno' : r.hora ? r.hora.slice(0, 5) : 'Sin hora')
+  const filas = conTurno(reservas, porTurno)
+  if (porTurno) filas.sort((a, b) => ordenTurno(porTurno, a.turno) - ordenTurno(porTurno, b.turno))
+  const grupos = [...new Set(filas.map(grupo))]
 
   return (
     <div className="min-h-screen bg-white p-6 text-[12px] text-black print:p-0">
@@ -45,13 +52,13 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-black text-left text-[11px] uppercase tracking-wide">
-              <th className="w-12 py-1 pr-2">Hora</th><th className="w-10 pr-2">#</th><th className="pr-2">Cliente</th><th className="w-10 pr-2 text-center">Pers.</th>
+              <th className="w-12 py-1 pr-2">{porTurno ? 'Turno' : 'Hora'}</th><th className="w-10 pr-2">#</th><th className="pr-2">Cliente</th><th className="w-10 pr-2 text-center">Pers.</th>
               {ctx.modulosActivos.mesas && <th className="w-16 pr-2">Mesa</th>}{conSedes && <th className="pr-2">Sede</th>}<th className="pr-2">Ubicación</th><th className="pr-2">Tipo</th><th className="pr-2">Estado</th><th className="w-8 text-center">✓</th>
             </tr>
           </thead>
           <tbody>
-            {horas.map((h) => (
-              reservas.filter((r) => (r.hora ? r.hora.slice(0, 5) : 'Sin hora') === h).map((r, i) => (
+            {grupos.map((h) => (
+              filas.filter((r) => grupo(r) === h).map((r, i) => (
                 <tr key={r.id} className={'break-inside-avoid align-top ' + (i === 0 ? 'border-t border-black ' : 'border-t border-neutral-300 ')}>
                   <td className="py-1 pr-2 font-bold">{i === 0 ? h : ''}</td>
                   <td className="pr-2 tabular-nums">#{r.numero_sede ?? r.numero}</td>

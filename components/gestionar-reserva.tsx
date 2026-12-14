@@ -15,7 +15,7 @@ import { traducir, type Variante } from '@/lib/idioma'
 
 export interface InfoReserva {
   negocio: string
-  reserva: { numero: number; nombre: string; fecha: string; hora: string | null; personas: number | null; ubicacion: string | null; sede: string | null; sede_id: string | null; estado: string }
+  reserva: { numero: number; nombre: string; fecha: string; hora: string | null; /** Negocios sin horarios: se muestra el turno. */ turno?: string | null; personas: number | null; ubicacion: string | null; sede: string | null; sede_id: string | null; estado: string }
   puede_cancelar: boolean; puede_modificar: boolean; whatsapp: string; elegir_mesa?: boolean; mesas?: string | null
   ubicaciones?: string[]; permite_cualquiera?: boolean; texto_cualquiera?: string | null
   config: { personas_min: number; personas_max: number; dias_adelante: number } | null
@@ -107,7 +107,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
   const cuando = (h: string) => cuandoTexto(h, slots, turnos)   // turnos sin hora: el nombre del turno en lugar del horario
   const mensaje = (a: Extract<ResultadoAccion, { ok: true }>) => {
     const sede = a.sede ? ` (${a.sede})` : ''
-    if (a.tipo === 'cancelar') return [`CANCELACIÓN DE RESERVA - ${info.negocio}`, `Código: ${a.codigo}`, '', `Quiero cancelar mi reserva #${a.numero}${sede}: ${fechaCorta(r.fecha)} ${r.hora ?? ''}, ${r.personas ?? ''} personas.`].join('\n')
+    if (a.tipo === 'cancelar') return [`CANCELACIÓN DE RESERVA - ${info.negocio}`, `Código: ${a.codigo}`, '', `Quiero cancelar mi reserva #${a.numero}${sede}: ${fechaCorta(r.fecha)} ${r.turno ?? r.hora ?? ''}, ${r.personas ?? ''} personas.`].join('\n')
     return [`MODIFICACIÓN DE RESERVA - ${info.negocio}`, `Código: ${a.codigo}`, '', `Quiero modificar mi reserva #${a.numero}${sede}.`, `Nuevo día: ${fechaTxt(fecha)}`, `${cuando(hora) === hora ? 'Nueva hora' : 'Nuevo turno'}: ${cuando(hora)}`, `Personas: ${personas}`, ...(ubic && !igualUbic ? [`Ubicación: ${ubicTexto(ubic)}`] : []), ...(modoMesa === 'elegir' && mesasSel.length ? [`Mesa: ${mesasSel.map((m) => m.numero).join(' + ')}`] : [])].join('\n')
   }
   const urlWA = (a: Extract<ResultadoAccion, { ok: true }>) => `https://wa.me/${(a.whatsapp || info.whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent(mensaje(a))}`
@@ -145,7 +145,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
       <main className="mx-auto max-w-lg space-y-4 px-4 py-6">
         <section className="card space-y-1 p-4 text-sm">
           <p className="text-lg font-bold"><span className="text-rs-lime">#{r.numero}</span> · {r.nombre}</p>
-          <p><CalendarClock size={14} className="mr-1 inline text-rs-muted" /><b className="capitalize">{fechaTxt(r.fecha)}</b>{r.hora ? ` · ${r.hora}` : ''}</p>
+          <p><CalendarClock size={14} className="mr-1 inline text-rs-muted" /><b className="capitalize">{fechaTxt(r.fecha)}</b>{r.turno ? ` · ${r.turno}` : r.hora ? ` · ${r.hora}` : ''}</p>
           <p><Users size={14} className="mr-1 inline text-rs-muted" />{r.personas ?? '—'} personas{r.sede ? ` · ${r.sede}` : ''}{r.ubicacion && !automatica ? ` · ${r.ubicacion}` : ''}</p>
           {info.mesas && <p className="text-sm"><span className="text-rs-muted">Mesa:</span> <b>{info.mesas}</b></p>}
           <p className="text-xs text-rs-muted">Estado: <b className="text-rs-text">{ESTADO[r.estado] ?? r.estado}</b></p>

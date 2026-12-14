@@ -3,6 +3,7 @@ import type { Contexto } from '@/lib/context'
 import type { OpcionesSede } from '@/components/reservas-ui'
 import { configuracionAviso } from '@/lib/notify'
 import { cargarConfigReservas, cargarTiposReserva } from '@/lib/config-reservas-servidor'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
 
 /** Opciones de sede/ubicación para los formularios y tablas de reservas. */
 export async function cargarOpciones(ctx: Contexto): Promise<OpcionesSede> {
@@ -14,6 +15,7 @@ export async function cargarOpciones(ctx: Contexto): Promise<OpcionesSede> {
   const tipos = [...new Set([...catalogo.map((t) => t.clave), ...(ts ?? []).map((t) => t.tipo_reserva as string).filter(Boolean)])]
   const rrpp = ctx.modulosActivos.rrpp ? ((await ctx.supabase.from('rrpp').select('nombre').eq('negocio_id', ctx.negocio.id).order('nombre')).data ?? []).map((x) => x.nombre as string) : null
   return {
+    porTurno: await cargarPorTurno(ctx.supabase, ctx.negocio.id),
     rrpp,
     tipos,
     tiposEtiquetas: Object.fromEntries(catalogo.map((t) => [t.clave, t.etiqueta])),

@@ -51,7 +51,7 @@ export default function DialogoCambioEstado({ r, estado, aviso, ocupado, onClose
       <form onSubmit={(e) => { e.preventDefault(); if (!avisable) enviar(false) }} noValidate>
         <div className="rounded-rs border border-rs-border bg-rs-raised/40 px-3.5 py-2.5 text-sm">
           <p className="font-semibold">{r.cliente_nombre ?? 'Sin nombre'}</p>
-          <p className="text-xs text-rs-muted">{r.cantidad_personas ? `${r.cantidad_personas} personas · ` : ''}{fechaCorta(r.fecha)}{r.hora ? ` · ${horaCorta(r.hora)}` : ''}{r.cliente_telefono ? <> · <TelefonoWA tel={r.cliente_telefono} /></> : ''}</p>
+          <p className="text-xs text-rs-muted">{r.cantidad_personas ? `${r.cantidad_personas} personas · ` : ''}{fechaCorta(r.fecha)}{r.turno ? ` · ${r.turno}` : r.hora ? ` · ${horaCorta(r.hora)}` : ''}{r.cliente_telefono ? <> · <TelefonoWA tel={r.cliente_telefono} /></> : ''}</p>
         </div>
 
         {estado === 'cancelada' && <div className="mt-4"><AvisoSenaPagada r={{ ...r, estado }} /></div>}

@@ -9,6 +9,7 @@
  *    solo si la fecha de alta de las reservas es confiable.
  * La demanda que mide es la de las reservas (no incluye a quien llega sin reservar).
  */
+import { turnosDeFranja, type TurnoElegible } from '@/lib/turnos-web'
 import type { ReglaAforo } from '@/lib/aforo'
 import { feriado } from '@/lib/feriados'
 
@@ -30,6 +31,8 @@ export interface EntradaPrediccion {
   dias: number
   reservas: ReservaMin[]
   reglas: ReglaAforo[]
+  /** Turnos de un negocio sin horarios: las franjas se nombran por turno. */
+  porTurno?: TurnoElegible[] | null
   especiales: Especial[]
   /** Fecha (AR) de la última reserva que entró al sistema. */
   ultimaCreada: string | null
@@ -168,7 +171,7 @@ export function calcularPrediccion(e: EntradaPrediccion): Prediccion {
     for (const [clave, desde, hasta, nombre] of [['00:00-16:00', '00:00:00', '16:00:00', 'Mediodía'], ['16:00-24:00', '16:00:00', '24:00:00', 'Noche']] as const) franjas.set(clave, { clave, etiqueta: nombre, desde, hasta, reglas: [], serie: nuevaSerie(), ubic: new Map() })
   }
   for (const f of franjas.values()) {
-    f.etiqueta = f.etiqueta || `${hhmm(f.desde) < '16:00' ? 'Mediodía' : 'Noche'} ${hhmm(f.desde)}–${hhmm(f.hasta)}`
+    f.etiqueta = f.etiqueta || (e.porTurno && turnosDeFranja(e.porTurno, f.desde, f.hasta, f.reglas.some((x) => x.incluye_hasta === true))) || `${hhmm(f.desde) < '16:00' ? 'Mediodía' : 'Noche'} ${hhmm(f.desde)}–${hhmm(f.hasta)}`
     for (const r of f.reglas) if (r.ubicacion) { const k = claveUbic(r.sucursal_id, r.ubicacion); if (!f.ubic.has(k)) f.ubic.set(k, { nombre: r.ubicacion, sucursal: r.sucursal_id, serie: nuevaSerie() }) }
   }
   // Una reserva cuenta en un turno si cae en un lugar que ese turno cubre con su aforo (una regla de solo el salón no cuenta lo de los toldos);

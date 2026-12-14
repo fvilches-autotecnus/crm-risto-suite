@@ -38,6 +38,8 @@ import ConfigParametrosReservas from '@/components/config-parametros-reservas'
 import { cargarConfigReservas, cargarTiposReserva } from '@/lib/config-reservas-servidor'
 import type { ConfigReservas } from '@/lib/reservas-config'
 import { sumarDias, fechaHoraCorta } from '@/lib/fechas'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { textoFranja } from '@/lib/turnos-web'
 import ConfigRespuestaReserva from '@/components/config-respuesta-reserva'
 import { leerReglas, type ReglaReserva } from '@/lib/respuesta-reserva'
 import { CatalogosPedidos, PedidosEntregas, PedidosGeneral, PedidosHorarios, PedidosMedios } from '@/components/config-pedidos'
@@ -90,6 +92,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
   const { supabase, negocio, sede } = ctx
   const hoy = hoyEn(negocio.zona_horaria)
   const conSedes = ctx.sedesGestion.length > 0
+  const porTurno = await cargarPorTurno(supabase, negocio.id)
 
   let bq = supabase.from('fechas_bloqueadas_reservas').select('id, fecha, fecha_hasta, sin_fin, hora_desde, hora_hasta, motivo, mostrar_motivo, sucursal_id, ubicaciones').eq('negocio_id', negocio.id)
     // vigentes: los de un día de hoy en adelante, los que todavía no terminaron y los que no tienen fin
@@ -312,15 +315,15 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
           <AforoForm aforo={esSede ? sedeAmb!.aforo_maximo_reservas : negocio.aforo_maximo_reservas} puedeEditar={ctx.puedeAdministrar} sedeId={sedeAmb?.id} />
           {ctx.puedeAdministrar && (
             <>
-              <h3 className="mt-6 text-sm font-semibold">Reglas por franja horaria y ubicación</h3>
-              <p className="mb-2 text-xs text-rs-muted">Ej.: "INTERIOR de 20:00 a 23:00, máximo 20 personas", o "viernes y sábado, máximo 120" y "lunes a jueves, máximo 60". Una reserva cuenta en todas las reglas que le corresponden, así que para tener un aforo distinto por día cargá una regla por grupo de días (y no una general que las pise).</p>
-              <ReglasPanel reglas={((reglas ?? []) as any[]).filter((r) => !sedeAmb || !r.sucursal_id || r.sucursal_id === sedeAmb.id)} sedes={sedeAmb ? [{ id: sedeAmb.id, nombre: sedeAmb.nombre }] : sedesAsignables} nombresSede={nombresSede} ubicaciones={nombresUbicacion} puedeTodas={ctx.sinRestriccionSede && !sedeAmb} />
+              <h3 className="mt-6 text-sm font-semibold">{porTurno ? 'Reglas por turno y ubicación' : 'Reglas por franja horaria y ubicación'}</h3>
+              <p className="mb-2 text-xs text-rs-muted">Ej.: {porTurno ? '"INTERIOR en la cena, máximo 20 personas"' : '"INTERIOR de 20:00 a 23:00, máximo 20 personas"'}, o "viernes y sábado, máximo 120" y "lunes a jueves, máximo 60". Una reserva cuenta en todas las reglas que le corresponden, así que para tener un aforo distinto por día cargá una regla por grupo de días (y no una general que las pise).</p>
+              <ReglasPanel porTurno={porTurno} reglas={((reglas ?? []) as any[]).filter((r) => !sedeAmb || !r.sucursal_id || r.sucursal_id === sedeAmb.id)} sedes={sedeAmb ? [{ id: sedeAmb.id, nombre: sedeAmb.nombre }] : sedesAsignables} nombresSede={nombresSede} ubicaciones={nombresUbicacion} puedeTodas={ctx.sinRestriccionSede && !sedeAmb} />
             </>
           )}
         </Seccion>}
 
-        {hay.bloqueos && <Seccion id="bloqueos" i={n++} titulo="Fechas bloqueadas" texto="Días, períodos o franjas horarias en los que no se aceptan reservas: todo el local o solo algunas ubicaciones. Un bloqueo puede no tener fecha de fin (por ejemplo, un sector en refacción) y se desbloquea cuando quieras.">
-          {puedeBloquear && <BloqueoForm sedes={sedeAmb ? [{ id: sedeAmb.id, nombre: sedeAmb.nombre }] : sedesAsignables} puedeTodas={ctx.sinRestriccionSede && !sedeAmb} ubicaciones={(ubicaciones ?? []).filter((u) => !sedeAmb || !u.sucursal_id || u.sucursal_id === sedeAmb.id).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} />}
+        {hay.bloqueos && <Seccion id="bloqueos" i={n++} titulo="Fechas bloqueadas" texto={(porTurno ? 'Días, períodos o turnos' : 'Días, períodos o franjas horarias') + ' en los que no se aceptan reservas: todo el local o solo algunas ubicaciones. Un bloqueo puede no tener fecha de fin (por ejemplo, un sector en refacción) y se desbloquea cuando quieras.'}>
+          {puedeBloquear && <BloqueoForm porTurno={porTurno} sedes={sedeAmb ? [{ id: sedeAmb.id, nombre: sedeAmb.nombre }] : sedesAsignables} puedeTodas={ctx.sinRestriccionSede && !sedeAmb} ubicaciones={(ubicaciones ?? []).filter((u) => !sedeAmb || !u.sucursal_id || u.sucursal_id === sedeAmb.id).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} />}
           <ul className="mt-4 divide-y divide-rs-border/60">
             {(bloqueos ?? []).length === 0 && <li className="py-3 text-sm text-rs-muted">No hay fechas bloqueadas próximas.</li>}
             {(bloqueos ?? []).map((b) => (
@@ -328,7 +331,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
                 <span>
                   <span className="font-medium">{b.sin_fin ? `Desde ${fechaCorta(b.fecha)}, sin fecha de fin` : b.fecha_hasta ? `${fechaCorta(b.fecha)} al ${fechaCorta(b.fecha_hasta)}` : fechaCorta(b.fecha)}</span>
                   {(b.sin_fin || b.fecha_hasta) && b.fecha <= hoy && <span className="ml-2 rounded-full bg-rs-warn/15 px-2 py-0.5 text-[11px] font-semibold text-rs-warn">en curso</span>}
-                  <span className="text-rs-muted">{b.hora_desde ? ` · ${b.hora_desde.slice(0, 5)}–${b.hora_hasta?.slice(0, 5)}` : ' · todo el día'}{conSedes ? ` · ${b.sucursal_id ? nombresSede[b.sucursal_id] ?? '' : restringido ? 'todo el negocio' : 'todas las sedes'}` : ''}{b.ubicaciones?.length ? ` · solo ${b.ubicaciones.join(', ')}` : ''}{b.motivo ? ` · ${b.motivo}` : ''}</span>
+                  <span className="text-rs-muted">{b.hora_desde ? ` · ${textoFranja(porTurno, b.hora_desde, b.hora_hasta)}` : ' · todo el día'}{conSedes ? ` · ${b.sucursal_id ? nombresSede[b.sucursal_id] ?? '' : restringido ? 'todo el negocio' : 'todas las sedes'}` : ''}{b.ubicaciones?.length ? ` · solo ${b.ubicaciones.join(', ')}` : ''}{b.motivo ? ` · ${b.motivo}` : ''}</span>
                   {b.motivo && b.mostrar_motivo && <span className="ml-2 rounded-full bg-rs-raised px-2 py-0.5 text-[11px] text-rs-lime" title="Los clientes ven este motivo en el sitio de reservas">visible en el sitio</span>}
                 </span>
                 {puedeBloquear && (!restringido || b.sucursal_id) && <BorrarBloqueo id={b.id} />}
