@@ -95,6 +95,26 @@ export function turnosDelDia<T extends Pick<TurnoWeb, 'nombre' | 'dias' | 'desde
   return rigen.filter((t) => conPeriodo(t) || !rigen.some((o) => conPeriodo(o) && o.nombre.toLowerCase() === t.nombre.toLowerCase()))
 }
 
+/**
+ * A qué turno pertenece una reserva ya cargada (para filtrar la lista): por su horario y, si no tiene hora, por el turno que traía anotado.
+ * Un horario que no está en ningún turno (reserva manual) va al turno más cercano. Devuelve el nombre en mayúsculas.
+ */
+export function turnoDeReserva(turnos: TurnoWeb[], r: { fecha: string | null; hora: string | null; tipo_reserva: string | null; turno_origen?: string | null }): string | null {
+  const hora = r.hora?.slice(0, 5)
+  if (!hora) return r.turno_origen?.trim().toUpperCase() || null
+  const delDia = r.fecha ? turnosDelDia(turnos, r.fecha) : []
+  const base = delDia.length ? delDia : turnos
+  const delTipo = base.filter((t) => !t.tipos || (!!r.tipo_reserva && t.tipos.includes(r.tipo_reserva)))
+  const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
+  let mejor: string | null = null, distancia = Infinity
+  for (const t of delTipo.length ? delTipo : base) for (const h of t.horas) {
+    const d = Math.abs(minutos(hora) - minutos(h))
+    const circular = Math.min(d, 1440 - d) // 00:30 queda cerca de las 23:30
+    if (circular < distancia) { distancia = circular; mejor = t.nombre }
+  }
+  return mejor?.toUpperCase() ?? null
+}
+
 /** Los turnos guardados, leídos con tolerancia (lo que salga mal formado se ignora): para mostrarlos al editar. */
 export function turnosGuardados(raw: unknown): TurnoWeb[] {
   if (!Array.isArray(raw)) return []

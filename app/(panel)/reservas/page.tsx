@@ -7,7 +7,8 @@ import { NuevaReservaBtn, ReservasTabla } from '@/components/reservas-ui'
 import FiltrosReservas from '@/components/filtros-reservas'
 import { getContexto } from '@/lib/context'
 import { hoyEn, sumarDias } from '@/lib/fechas'
-import { RESERVA_COLS, type Reserva } from '@/lib/reservas'
+import { ESTADOS_OCUPAN, RESERVA_COLS, type Reserva } from '@/lib/reservas'
+import { turnoDeReserva, turnosGuardados } from '@/lib/turnos-web'
 import Paginacion from '@/components/paginacion'
 import { numPagina, paginar } from '@/lib/paginacion'
 import { cargarOpciones } from '@/lib/sedes'
@@ -15,7 +16,7 @@ import { usaAsistencia } from '@/lib/fidelidad-servidor'
 import { mesasPorReserva } from '@/lib/mesas-servidor'
 import SolicitudesWeb, { type SolicitudWebUI } from '@/components/solicitudes-web'
 
-type SP = { pagina?: string; estado?: string; rango?: string; tipo?: string; ubic?: string; q?: string; desde?: string; hasta?: string; orden?: string }
+type SP = { pagina?: string; estado?: string; rango?: string; tipo?: string; ubic?: string; turno?: string; q?: string; desde?: string; hasta?: string; orden?: string }
 
 const ORDENES_VALIDOS = ambos('alta', 'fecha', 'hora', 'nombre', 'telefono', 'personas', 'tipo', 'ubicacion')
 
@@ -30,8 +31,20 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
   const rango = sp.rango ?? 'hoy'
   const orden = leerOrden(sp.orden, ORDENES_VALIDOS, 'alta_desc')
 
+  const [{ data: cfgWeb }, { data: cfgSedes }] = await Promise.all([
+    supabase.from('reservas_web_config').select('validez_horas, turnos').eq('negocio_id', negocio.id).maybeSingle(),
+    supabase.from('reservas_web_sedes').select('sucursal_id, turnos').eq('negocio_id', negocio.id),
+  ])
+  const turnosNegocio = turnosGuardados(cfgWeb?.turnos)
+  const turnosPorSede = new Map((cfgSedes ?? []).map((s) => [s.sucursal_id as string, turnosGuardados(s.turnos)]))
+  const turnosDe = (sucursal: string | null) => { const propios = sucursal ? turnosPorSede.get(sucursal) : undefined; return propios?.length ? propios : turnosNegocio }
+  // los nombres que se ofrecen para filtrar, del que empieza más temprano al más tarde
+  const turnosALaVista = sede ? turnosDe(sede.id) : [turnosNegocio, ...turnosPorSede.values()].flat()
+  const turnos = [...new Map([...turnosALaVista].sort((a, b) => a.horas[0].localeCompare(b.horas[0])).map((t) => [t.nombre.toUpperCase(), t.nombre])).values()]
+  const turnoElegido = sp.turno?.toUpperCase()
+
   // Todos los filtros menos "estado": así se pueden mostrar los conteos por estado de lo que se está viendo.
-  let q = supabase.from('reservas').select(RESERVA_COLS).eq('negocio_id', negocio.id).is('eliminado_en', null)
+  let q = supabase.from('reservas').select(turnoElegido ? `${RESERVA_COLS}, turno_origen:datos_origen->>turno` : RESERVA_COLS).eq('negocio_id', negocio.id).is('eliminado_en', null)
   if (sede) q = q.eq('sucursal_id', sede.id)
   if (rango === 'hoy') q = q.eq('fecha', hoy)
   else if (rango === 'manana') q = q.eq('fecha', sumarDias(hoy, 1))
@@ -60,15 +73,19 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
     : campoOrden === 'tipo' ? q.order('tipo_reserva', { ascending: asc }).order('fecha', { ascending: false })
     : q.order('ubicacion', { ascending: asc, nullsFirst: false }).order('fecha', { ascending: false })
   const { data } = await ordenado.limit(20000)
-  const todas = (data ?? []) as Reserva[]
+  // el turno no es una columna: se deduce de la hora (o de lo anotado al importarla), así que se filtra acá
+  const traidas = (data ?? []) as unknown as (Reserva & { turno_origen?: string | null })[]
+  const todas: Reserva[] = turnoElegido ? traidas.filter((r) => turnoDeReserva(turnosDe(r.sucursal_id), r) === turnoElegido) : traidas
 
   const conteos: Record<string, number> = {}
   for (const r of todas) conteos[r.estado] = (conteos[r.estado] ?? 0) + 1
   const filtradas = sp.estado ? todas.filter((r) => r.estado === sp.estado) : todas
+  // personas de lo que se está viendo; sin elegir un estado no se suman las canceladas ni los ausentes
+  const queSuman = sp.estado ? filtradas : filtradas.filter((r) => ESTADOS_OCUPAN.includes(r.estado))
+  const personas = queSuman.reduce((a, r) => a + (r.cantidad_personas ?? 0), 0)
   const pg = paginar(filtradas, numPagina(sp.pagina))
   const mostradas = pg.items
 
-  const { data: cfgWeb } = await supabase.from('reservas_web_config').select('validez_horas').eq('negocio_id', negocio.id).maybeSingle()
   const validezHoras = (cfgWeb?.validez_horas as number | undefined) ?? 48
   // Solicitudes del sitio web que todavía esperan el mensaje de WhatsApp (no son reservas: no ocupan mesa ni aforo)
   let qSols = supabase.from('reservas_web_solicitudes').select('id, codigo, nombre, fecha, hora, personas, ubicacion, cualquier_ubicacion, tipo_reserva, observaciones, mesas, creado_en, sucursal_id, cumple_dia, cumple_mes')
@@ -90,7 +107,7 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
         {ctx.puedeEscribir && <NuevaReservaBtn fechaDefault={hoy} op={op} />}
       </div>
       <SolicitudesWeb solicitudes={solicitudes} puedeEscribir={ctx.puedeEscribir} etiquetasTipo={op.tiposEtiquetas} sedes={op.nombresSede} />
-      <Suspense><FiltrosReservas conteos={conteos} tipos={op.tipos} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicaciones} total={filtradas.length} /></Suspense>
+      <Suspense><FiltrosReservas conteos={conteos} tipos={op.tipos} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicaciones} total={filtradas.length} turnos={turnos} personas={personas} sinSumar={filtradas.length - queSuman.length} /></Suspense>
       <ReservasTabla reservas={mostradas} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={asistencia} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} mesas={await mesasPorReserva(ctx, mostradas.map((r) => r.id))} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} orden={{ ruta: '/reservas', params: sp, actual: orden }} />
       <Paginacion ruta="/reservas" params={sp} {...pg} />
     </div>

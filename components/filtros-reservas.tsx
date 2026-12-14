@@ -36,8 +36,8 @@ const RANGOS = [
   { value: 'rango', label: 'Rango…' },
 ]
 
-// Los filtros viven en la URL (?q=&rango=&desde=&hasta=&estado=&tipo=&ubic=&orden=): la página es un Server Component.
-export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number }) {
+// Los filtros viven en la URL (?q=&rango=&desde=&hasta=&estado=&tipo=&turno=&ubic=&orden=): la página es un Server Component.
+export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number }) {
   const router = useRouter()
   const sp = useSearchParams()
   const [q, setQ] = useState(sp.get('q') ?? '')
@@ -48,6 +48,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
   const estado = sp.get('estado') ?? ''
   const tipo = sp.get('tipo') ?? ''
   const ubic = sp.get('ubic') ?? ''
+  const turno = sp.get('turno') ?? ''
   const orden = sp.get('orden') ?? 'alta_desc'
 
   const set = (cambios: Record<string, string>) => {
@@ -78,6 +79,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
   const todosLosEstados = Object.values(conteos).reduce((a, b) => a + b, 0)
   const activos: { clave: string; texto: string }[] = [
     ...(estado ? [{ clave: 'estado', texto: `Estado: ${ESTADOS.find((e) => e.value === estado)?.label ?? estado}` }] : []),
+    ...(turno ? [{ clave: 'turno', texto: `Turno: ${turno}` }] : []),
     ...(tipo ? [{ clave: 'tipo', texto: `Tipo: ${labelTipo(tipo, etiquetasTipo)}` }] : []),
     ...(ubic ? [{ clave: 'ubic', texto: `Ubicación: ${ubic}` }] : []),
     ...(q.trim() ? [{ clave: 'q', texto: `Búsqueda: “${q.trim()}”` }] : []),
@@ -124,9 +126,15 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
         ))}
       </div>
 
-      {(tipos.length > 0 || ubicaciones.length > 0) && (
+      {(turnos.length > 0 || tipos.length > 0 || ubicaciones.length > 0) && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="label mb-0 mr-1 w-14 shrink-0">Detalle</span>
+          {turnos.length > 0 && (
+            <select aria-label="Turno" value={turno} onChange={(e) => set({ turno: e.target.value })} className="input">
+              <option value="">Todos los turnos</option>
+              {turnos.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
           {tipos.length > 0 && (
             <select aria-label="Tipo de reserva" value={tipo} onChange={(e) => set({ tipo: e.target.value })} className="input">
               <option value="">Todos los tipos</option>
@@ -143,7 +151,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-rs-border/60 pt-3 text-xs text-rs-muted">
-        <span><span className="font-semibold text-rs-text">{total}</span> reserva{total === 1 ? '' : 's'}</span>
+        <span><span className="font-semibold text-rs-text">{total}</span> reserva{total === 1 ? '' : 's'} · <span className="font-semibold text-rs-text">{personas}</span> persona{personas === 1 ? '' : 's'}{sinSumar > 0 && ' (sin contar canceladas ni no-show)'}</span>
         {activos.map((a) => (
           <button key={a.clave} onClick={() => { if (a.clave === 'q') setQ(''); set({ [a.clave]: '' }) }} className="inline-flex animate-fade-in items-center gap-1.5 rounded-full bg-rs-raised px-2.5 py-1 text-rs-text transition hover:bg-rs-control">
             {a.texto}<X size={11} className="text-rs-muted" />
