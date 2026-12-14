@@ -5,12 +5,11 @@ import { revalidatePath } from 'next/cache'
 import { falloAlcance } from '@/lib/config-tecnica'
 import { getContexto } from '@/lib/context'
 import { createAdminClient } from '@/lib/supabase/server'
-import type { ReglaConfirmacion, ResultadoConfirmacion } from '@/lib/confirmacion'
+import { esResultado, type ReglaConfirmacion, type ResultadoConfirmacion } from '@/lib/confirmacion'
 import type { ActionResult } from './actions'
 
 const fail = (error: string): ActionResult => ({ ok: false, error })
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
-const RES = ['confirmada', 'nueva']
 
 /** Guarda cómo entran las reservas: el resultado por defecto y las excepciones (en orden: manda la primera que coincide). */
 export async function guardarConfirmacion(defecto: ResultadoConfirmacion, reglas: Omit<ReglaConfirmacion, 'uid'>[]): Promise<ActionResult> {
@@ -18,12 +17,12 @@ export async function guardarConfirmacion(defecto: ResultadoConfirmacion, reglas
   if (!ctx.modulosActivos.reservas) return fail('Este negocio no tiene el módulo Reservas')
   if (!ctx.puedeAdministrar) return fail('Solo dueños y administradores pueden cambiar la confirmación de reservas')
   { const e = falloAlcance(ctx); if (e) return fail(e) }
-  if (!RES.includes(defecto)) return fail('El resultado por defecto no es válido')
+  if (!esResultado(defecto)) return fail('El resultado por defecto no es válido')
   if (!Array.isArray(reglas) || reglas.length > 60) return fail('Hasta 60 excepciones')
   const filas: Record<string, unknown>[] = []
   for (const [i, r] of reglas.entries()) {
     const n = i + 1
-    if (!RES.includes(r.resultado)) return fail(`Excepción ${n}: elegí qué pasa con la reserva`)
+    if (!esResultado(r.resultado)) return fail(`Excepción ${n}: elegí qué pasa con la reserva`)
     if (r.sucursal_id && (!UUID.test(r.sucursal_id) || !ctx.sedesTodas.some((s) => s.id === r.sucursal_id))) return fail(`Excepción ${n}: la sede no es válida`)
     if (r.tipo_reserva && !/^[a-z0-9_]{1,40}$/.test(r.tipo_reserva)) return fail(`Excepción ${n}: el tipo de reserva no es válido`)
     if (!!r.fecha_desde !== !!r.fecha_hasta) return fail(`Excepción ${n}: completá las dos fechas (para un solo día, la misma en ambas)`)

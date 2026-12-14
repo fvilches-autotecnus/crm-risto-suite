@@ -1,6 +1,7 @@
 'use server'
 
 import { UUID, entero } from '@/lib/validar'
+import { esResultado } from '@/lib/confirmacion'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { getContexto } from '@/lib/context'
@@ -103,8 +104,8 @@ export async function guardarParametrosSede(_prev: ActionResult | null, fd: Form
 // ───────── cómo entran las reservas de la sede
 export async function guardarEstadoSede(sedeId: string, estado: string | null): Promise<ActionResult> {
   const { ctx, error } = await sedePermitida(sedeId); if (error) return fail(error)
-  if (estado !== null && !['nueva', 'confirmada'].includes(estado)) return fail('El estado no es válido')
-  const err = await guardarConfigSede(ctx, sedeId, { estado_inicial: estado as 'nueva' | 'confirmada' | null }); if (err) return fail(err)
+  if (estado !== null && !esResultado(estado)) return fail('El estado no es válido')
+  const err = await guardarConfigSede(ctx, sedeId, { estado_inicial: estado }); if (err) return fail(err)
   refrescar(ctx.negocio.slug)
   return { ok: true }
 }

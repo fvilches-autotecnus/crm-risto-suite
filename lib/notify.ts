@@ -193,7 +193,7 @@ export function armarPayload(destino: DestinoWebhook, d: DatosAviso): Record<str
     hora: d.hora,
     sede: d.sede ?? null,
     motivoCancelacion: d.motivoCancelacion ?? null,
-    monto: d.monto ?? null,
+    monto: d.monto ?? null, link_gestion: d.linkGestion ?? '',
     notificacion_equipo,
     ...extra,
   }

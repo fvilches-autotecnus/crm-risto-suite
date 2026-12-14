@@ -1,3 +1,4 @@
+import type { ResultadoConfirmacion } from '@/lib/confirmacion'
 // Configuración propia de cada sede (tabla config_sedes). Lo que la sede no cambia lo hereda del negocio.
 
 export interface TipoSedeOv { activo?: boolean; modo?: 'siempre' | 'semana' | 'fechas'; dias_semana?: number[]; fechas?: string[]; /** Período y listas de fechas (migración 0123): si la clave está, aunque vacía, pisa la del negocio. */ desde?: string | null; hasta?: string | null; fechas_extra?: string[]; fechas_excluidas?: string[]; /** Turnos en que se ofrece (migración 0124); presente, aunque vacío, pisa lo del negocio. */ turnos?: string[] }
@@ -8,7 +9,7 @@ export interface ConfigSede {
   params: Record<string, unknown>             // alerta_aforo_pct, turnos, estados_bloquean, duracion_min
   tipos: Record<string, TipoSedeOv>
   mensajes: Record<string, string>
-  estado_inicial: 'nueva' | 'confirmada' | null
+  estado_inicial: ResultadoConfirmacion | null
 }
 
 export const CONFIG_SEDE_VACIA = (sucursal_id: string): ConfigSede => ({ sucursal_id, modulos: {}, web: {}, params: {}, tipos: {}, mensajes: {}, estado_inicial: null })

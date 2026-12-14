@@ -14,7 +14,7 @@ const uid = () => `r${Date.now()}_${contador++}`
 const vacia = (c: Partial<ReglaConfirmacion> = {}): ReglaConfirmacion => ({ uid: uid(), activo: true, sucursal_id: null, tipo_reserva: null, fecha_desde: null, fecha_hasta: null, dias_semana: [], personas_min: null, personas_max: null, resultado: 'nueva', nota: '', ...c })
 const numero = (v: string): number | null => { const n = parseInt(v.replace(/\D/g, ''), 10); return Number.isFinite(n) && n > 0 ? n : null }
 
-/** Cómo entran las reservas del sitio y del bot: confirmadas solas o en “Nuevas” a la espera de un asesor, con excepciones por cantidad de personas, tipo, fechas, días y sede. */
+/** Cómo entran las reservas del sitio y del bot: confirmadas solas o en el estado que elija el local hasta que un asesor las confirme, con excepciones por cantidad de personas, tipo, fechas, días y sede. */
 export default function ConfigConfirmacion({ defectoInicial, inicial, sedes, tipos, hoy }: { defectoInicial: ResultadoConfirmacion; inicial: ReglaConfirmacion[]; sedes: { id: string; nombre: string }[]; tipos: { value: string; label: string }[]; hoy: string }) {
   const [defecto, setDefecto] = useState<ResultadoConfirmacion>(defectoInicial)
   const [reglas, setReglas] = useState<ReglaConfirmacion[]>(inicial)
@@ -40,7 +40,7 @@ export default function ConfigConfirmacion({ defectoInicial, inicial, sedes, tip
         {RESULTADOS.map((o) => (
           <label key={o.value} className="flex cursor-pointer items-start gap-2 text-sm">
             <input type="radio" name="conf_defecto" checked={defecto === o.value} onChange={() => setDefecto(o.value)} className="mt-1 h-4 w-4 accent-[#c8e62b]" />
-            <span><span className="font-medium">{o.label}</span><span className="block text-xs text-rs-muted">{o.value === 'confirmada' ? 'Al llegar el WhatsApp del cliente queda “Confirmada” y el bot le responde que su reserva está confirmada.' : 'Queda en “Nuevas” y el bot le avisa que un asesor se la confirma en breve.'}</span></span>
+            <span><span className="font-medium">{o.label}</span><span className="block text-xs text-rs-muted">{o.ayuda}</span></span>
           </label>
         ))}
       </fieldset>
@@ -107,7 +107,7 @@ export default function ConfigConfirmacion({ defectoInicial, inicial, sedes, tip
 
       <div className="flex flex-wrap items-center gap-3">
         <EstadoGuardado estado={estado} error={error} />
-        <p className="text-xs text-rs-muted">Rige para las reservas del sitio y las que carga el bot, y cuando un cliente modifica una reserva desde su link (si el cambio cae en una excepción “en Nuevas”, la reserva vuelve a revisión). Las reservas que cargás a mano desde el panel las dejás en el estado que elijas.</p>
+        <p className="text-xs text-rs-muted">Rige para las reservas del sitio y las que carga el bot, y cuando un cliente modifica una reserva desde su link (si el cambio cae en una excepción que no confirma sola, la reserva confirmada pasa a ese estado). Las reservas que cargás a mano desde el panel las dejás en el estado que elijas.</p>
       </div>
     </div>
   )

@@ -31,7 +31,7 @@ import ConfigMenusGrupo from '@/components/config-menus-grupo'
 import type { MenuGrupoEntrada } from '../promos-actions'
 import ConfigCalendario, { type AmbitoApertura, type DiaExtraUI } from '@/components/config-calendario'
 import ConfigConfirmacion from '@/components/config-confirmacion'
-import type { ReglaConfirmacion, ResultadoConfirmacion } from '@/lib/confirmacion'
+import { esResultado, type ReglaConfirmacion, type ResultadoConfirmacion } from '@/lib/confirmacion'
 import { createAdminClient } from '@/lib/supabase/server'
 import ConfigParametrosReservas from '@/components/config-parametros-reservas'
 import { cargarConfigReservas, cargarTiposReserva } from '@/lib/config-reservas-servidor'
@@ -151,7 +151,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
       createAdminClient().from('negocios').select('reserva_estado_inicial').eq('id', negocio.id).maybeSingle(),
       supabase.from('reservas_confirmacion_reglas').select('id, activo, sucursal_id, tipo_reserva, fecha_desde, fecha_hasta, dias_semana, personas_min, personas_max, resultado, nota').eq('negocio_id', negocio.id).order('orden').order('creado_en'),
     ])
-    confDefecto = negEstado?.reserva_estado_inicial === 'confirmada' ? 'confirmada' : 'nueva'
+    confDefecto = esResultado(negEstado?.reserva_estado_inicial) ? negEstado.reserva_estado_inicial : 'nueva'
     confReglas = (reglasConf ?? []).map((g) => ({ uid: g.id as string, activo: g.activo as boolean, sucursal_id: g.sucursal_id as string | null, tipo_reserva: g.tipo_reserva as string | null, fecha_desde: g.fecha_desde as string | null, fecha_hasta: g.fecha_hasta as string | null, dias_semana: ((g.dias_semana as number[] | null) ?? []).map(Number), personas_min: g.personas_min as number | null, personas_max: g.personas_max as number | null, resultado: g.resultado as ResultadoConfirmacion, nota: (g.nota as string | null) ?? '' }))
     const reglaDe = (sid: string | null) => ((apert ?? []).find((a) => (a.sucursal_id as string | null) === sid)?.dias_semana as number[] | undefined) ?? null
     ambitos = [{ id: null, nombre: conSedes ? 'Todo el negocio' : negocio.nombre, dias: reglaDe(null) }, ...sedesAmbito.map((x) => ({ id: x.id, nombre: x.nombre, dias: reglaDe(x.id) }))]
@@ -349,7 +349,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
         )}
 
         {hay.confirmacion && (
-          <Seccion id="confirmacion" i={n++} titulo="Confirmación de reservas" texto="Si las reservas que llegan por el sitio o el bot se confirman solas o quedan en “Nuevas” para que un asesor las confirme, y las excepciones (por cantidad de personas, tipo de reserva, fechas o días).">
+          <Seccion id="confirmacion" i={n++} titulo="Confirmación de reservas" texto="Si las reservas que llegan por el sitio o el bot se confirman solas o en qué estado quedan hasta que un asesor las confirme, y las excepciones (por cantidad de personas, tipo de reserva, fechas o días).">
             <div className="mt-3">{sedeAmb ? <ConfigConfirmacionSede key={sedeAmb.id} sedeId={sedeAmb.id} nombreSede={sedeAmb.nombre} defectoNegocio={confDefecto} valor={ovSede?.estado_inicial ?? null} reglas={confReglas.filter((r) => r.sucursal_id === sedeAmb.id)} tipos={filasTipos.map((t) => ({ value: t.clave, label: t.etiqueta }))} /> : <ConfigConfirmacion defectoInicial={confDefecto} inicial={confReglas} sedes={sedesAmbito.map((x) => ({ id: x.id, nombre: x.nombre }))} tipos={filasTipos.map((t) => ({ value: t.clave, label: t.etiqueta }))} hoy={hoy} />}</div>
           </Seccion>
         )}

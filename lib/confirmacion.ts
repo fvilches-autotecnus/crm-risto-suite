@@ -5,7 +5,7 @@ import { fechaCorta } from '@/lib/fechas'
 // Cada negocio tiene un resultado por defecto y una lista ordenada de excepciones; manda la primera que coincide.
 // La misma lógica vive en la base (app.estado_inicial_reserva); esta copia sirve para probarla en pantalla.
 
-export type ResultadoConfirmacion = 'confirmada' | 'nueva'
+export type ResultadoConfirmacion = 'confirmada' | 'nueva' | 'sin_revisar' | 'en_revision' | 'pendiente_pago'
 export interface ReglaConfirmacion {
   uid: string                        // clave de React (en la base es el id)
   activo: boolean
@@ -21,10 +21,15 @@ export interface ReglaConfirmacion {
 }
 export interface DatosPrueba { sede: string | null; tipo: string; fecha: string; personas: number }
 
-export const RESULTADOS: { value: ResultadoConfirmacion; label: string; corto: string }[] = [
-  { value: 'confirmada', label: 'Se confirma sola', corto: 'se confirma sola' },
-  { value: 'nueva', label: 'Queda en “Nuevas” para que un asesor la confirme', corto: 'queda en Nuevas (la confirma un asesor)' },
+const AVISO = 'el bot le avisa que un asesor se la confirma en breve.'
+export const RESULTADOS: { value: ResultadoConfirmacion; label: string; corto: string; ayuda: string }[] = [
+  { value: 'confirmada', label: 'Se confirma sola', corto: 'se confirma sola', ayuda: 'Al llegar el WhatsApp del cliente queda “Confirmada” y el bot le responde que su reserva está confirmada.' },
+  { value: 'nueva', label: 'Queda en “Nuevas” para que un asesor la confirme', corto: 'queda en Nuevas', ayuda: 'Queda como “Nueva” y ' + AVISO },
+  { value: 'sin_revisar', label: 'Queda “Sin revisar”', corto: 'queda Sin revisar', ayuda: 'Queda “Sin revisar” y ' + AVISO },
+  { value: 'en_revision', label: 'Queda “En revisión”', corto: 'queda En revisión', ayuda: 'Queda “En revisión” y ' + AVISO },
+  { value: 'pendiente_pago', label: 'Queda “Pendiente de pago” (por ejemplo, para pedir una seña)', corto: 'queda Pendiente de pago', ayuda: 'Queda “Pendiente de pago” y ' + AVISO + ' La seña la pide tu equipo.' },
 ]
+export const esResultado = (v: unknown): v is ResultadoConfirmacion => RESULTADOS.some((r) => r.value === v)
 
 function diaDeSemana(fecha: string) { const [y, m, d] = fecha.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay() }
 
