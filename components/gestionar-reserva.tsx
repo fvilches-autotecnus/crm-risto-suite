@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, useTransition } from 'react'
 import { CalendarClock, Check, MessageCircle, Minus, Plus, ShieldCheck, Users, X } from 'lucide-react'
 import { FechaInput } from '@/components/inputs'
 import { consultarHorarios, consultarPlano, pedirAccionReserva, type MesaWeb, type ResultadoAccion, type SalonWeb, type SlotWeb } from '@/app/reservar/[slug]/actions'
-import { PlanoWeb } from '@/components/reservar-publico'
+import { Adorno, Banner, PieRisto, PlanoWeb } from '@/components/reservar-publico'
+import type { Marca } from '@/lib/marca'
 import { avisoCapacidadMinima } from '@/lib/capacidad-minima'
 import { fechaCorta } from '@/lib/fechas'
 import { bloqueoPorCapacidad, conBloqueos } from '@/lib/mesas'
@@ -25,7 +26,7 @@ const MOTIVO: Record<string, string> = { completo: 'Completo', pasado: 'Ya pasó
 const ESTADO: Record<string, string> = { nueva: 'Pendiente de confirmación', sin_revisar: 'En revisión', en_revision: 'En revisión', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Pago en revisión', cancelada: 'Cancelada', no_show: 'No asistió' }
 
 /** Ver, cancelar o modificar una reserva desde su link. Pedirlo NO cambia nada: se arma un mensaje de WhatsApp y el cambio se aplica cuando llega desde el teléfono de la reserva. */
-export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo', ubicacionAutomatica = false }: { slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante; ubicacionAutomatica?: boolean }) {
+export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo', ubicacionAutomatica = false, marca, logoRisto }: { marca?: Marca; logoRisto?: string; slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante; ubicacionAutomatica?: boolean }) {
   const tr = (t: string) => traducir(variante, t)
   const r = info.reserva
   const [modo, setModo] = useState<'cancelar' | 'modificar' | null>(null)
@@ -119,16 +120,12 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
     })
   }
 
-  const cabecera = (
-    <header className="border-b border-rs-raised bg-rs-header px-4 pb-4 pt-6 text-center">
-      <h1 className="text-2xl font-bold text-rs-lime">{info.negocio}</h1>
-      <p className="mt-1 text-sm text-rs-muted">Tu reserva</p>
-    </header>
-  )
+  const cabecera = <Banner nombre={info.negocio} subtitulo="Tu reserva" prueba={false} marca={marca} variante={variante} />
+  const pie = <><PieRisto logo={logoRisto} /><Adorno marca={marca} /></>
 
   if (listo) {
     return (
-      <div className="min-h-screen">{cabecera}
+      <div className="relative isolate min-h-screen pb-10">{cabecera}
         <main className="mx-auto max-w-lg space-y-4 px-4 py-8 text-center">
           <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-rs-warn/15 text-rs-warn"><ShieldCheck size={28} /></div>
           <h2 className="text-xl font-bold">{tr('Último paso: confirmalo por WhatsApp')}</h2>
@@ -137,13 +134,14 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
           <a href={urlWA(listo)} className="btn btn-primary h-12 w-full text-base"><MessageCircle size={18} />Enviar por WhatsApp</a>
           <p className="text-xs text-rs-muted">{tr('Si WhatsApp no se abrió, tocá el botón. El pedido espera 48 horas.')}</p>
         </main>
+        {pie}
       </div>
     )
   }
 
   const activa = info.puede_cancelar || info.puede_modificar
   return (
-    <div className="min-h-screen pb-16">{cabecera}
+    <div className="relative isolate min-h-screen pb-10">{cabecera}
       <main className="mx-auto max-w-lg space-y-4 px-4 py-6">
         <section className="card space-y-1 p-4 text-sm">
           <p className="text-lg font-bold"><span className="text-rs-lime">#{r.numero}</span> · {r.nombre}</p>
@@ -229,6 +227,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
         )}
         {modo === 'modificar' && !cfg && <p className="rounded-md bg-rs-raised/60 px-3 py-2 text-sm text-rs-muted">{tr('Por ahora esta reserva solo se puede cancelar por acá. Para cambiarla, escribinos por WhatsApp.')}</p>}
       </main>
+      {pie}
     </div>
   )
 }

@@ -2,6 +2,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { estiloFuente } from '@/lib/fuentes-marca'
 import { traducir, varianteDe } from '@/lib/idioma'
 import { urlAbsoluta, variablesMarca } from '@/lib/marca'
 import { fechaHablada, textoVence, nombreDePila, mensajeConfirmacion } from '@/lib/lista-espera'
@@ -25,7 +26,7 @@ export default async function Pagina({ params }: { params: Promise<{ slug: strin
   const urlWA = (voy: boolean) => `https://wa.me/${w.whatsapp}?text=${encodeURIComponent(mensajeConfirmacion(sitio.nombre, w.codigo ?? '', voy))}`
   const aviso = (titulo: string, texto: string) => <div className="card space-y-1 p-4 text-center"><h2 className="font-bold">{titulo}</h2><p className="text-sm text-rs-muted">{texto}</p></div>
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen" style={estiloFuente(sitio.marca.fuente)}>
       {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
       <main className="mx-auto max-w-md space-y-4 px-4 py-8">
         {logo

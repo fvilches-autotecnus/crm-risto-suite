@@ -52,6 +52,26 @@ export async function resolverSitio(slug: string): Promise<SitioResuelto | null>
   }
 }
 
+/**
+ * Marca con la que se muestra una reserva ya hecha (su link personal): si la reserva es de una sede con marca propia, o de un sitio
+ * agrupado que la incluye y tiene la suya, se usa esa; si no, la de la dirección. Null si la dirección no existe.
+ */
+export async function marcaDeReserva(slug: string, sedeId: string | null): Promise<{ marca: Marca; variante: Variante } | null> {
+  const r = await resolverSitio(slug)
+  if (!r) return null
+  const res = (marca: Marca) => ({ marca, variante: varianteDe(r.negocio.zona_horaria) })
+  if (!sedeId || r.sedesIds) return res(r.marca)
+  const admin = createAdminClient()
+  const [{ data: cs }, { data: sitios }] = await Promise.all([
+    admin.from('config_sedes').select('web').eq('sucursal_id', sedeId).eq('negocio_id', r.negocio.id).maybeSingle(),
+    admin.from('sitios_web').select('sedes, marca').eq('negocio_id', r.negocio.id).eq('activo', true),
+  ])
+  const deSede = normalizarMarca((cs?.web as Record<string, unknown> | null)?.marca)
+  if (tieneMarca(deSede)) return res(deSede)
+  const agrupado = (sitios ?? []).filter((w) => ((w.sedes as string[] | null) ?? []).includes(sedeId)).map((w) => normalizarMarca(w.marca)).find(tieneMarca)
+  return res(agrupado ?? r.marca)
+}
+
 /** Lo mínimo para la ficha del sitio (título de la pestaña, ícono y miniatura al compartir el link). Null si la dirección no existe o el sitio está apagado. */
 export async function cargarMarcaSitio(slug: string): Promise<{ nombre: string; subtitulo: string | null; marca: Marca; variante: Variante } | null> {
   const r = await resolverSitio(slug)

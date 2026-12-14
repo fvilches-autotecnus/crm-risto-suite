@@ -1,28 +1,57 @@
 import type { Metadata } from 'next'
 import GestionarReserva, { type InfoReserva } from '@/components/gestionar-reserva'
 import { hoyEn } from '@/lib/fechas'
+import { estiloFuente } from '@/lib/fuentes-marca'
 import { varianteDe } from '@/lib/idioma'
+import { iconosMarca, origenCrm, urlAbsoluta, variablesMarca, type Marca } from '@/lib/marca'
+import { marcaDeReserva } from '@/lib/sitio-reservas'
 import { createAdminClient } from '@/lib/supabase/server'
 
-// Página del link de una reserva: ver, cancelar o modificar. No se guarda en caché (depende del código) y no se indexa.
+// Página del link de una reserva: ver, cancelar o modificar, con la marca del local. No se guarda en caché (depende del código) y no se indexa.
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Tu reserva', robots: { index: false, follow: false } }
 
-export default async function ReservaPage({ params }: { params: Promise<{ slug: string; codigo: string }> }) {
+type Params = { params: Promise<{ slug: string; codigo: string }> }
+
+async function cargar(slug: string, codigo: string) {
+  if (!/^[a-z0-9-]{2,49}$/.test(slug)) return { info: null, sitio: null }
+  let info: (InfoReserva & { ok: boolean }) | null = null
+  if (/^[a-z0-9]{6,20}$/i.test(codigo)) {
+    const { data } = await createAdminClient().rpc('web_reserva_info', { p: { negocio: slug, codigo } })
+    info = data as (InfoReserva & { ok: boolean }) | null
+    if (!info?.ok) info = null
+  }
+  return { info, sitio: await marcaDeReserva(slug, info?.reserva.sede_id ?? null) }
+}
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug, codigo } = await params
-  const noEncontrada = (
+  const { info, sitio } = await cargar(slug, codigo)
+  const iconos = sitio ? iconosMarca(sitio.marca, slug) : undefined
+  return { title: info ? `Tu reserva · ${info.negocio}` : 'Tu reserva', robots: { index: false, follow: false }, ...(iconos ? { icons: iconos } : {}) }
+}
+
+export default async function ReservaPage({ params }: Params) {
+  const { slug, codigo } = await params
+  const { info, sitio } = await cargar(slug, codigo)
+  const vars = sitio ? variablesMarca(sitio.marca) : null
+  // direcciones completas: la página también se abre desde reservas.ristosuite.app. Sin video de portada: acá se entra a gestionar, no a mirar.
+  const marca: Marca | undefined = sitio ? { ...sitio.marca, logo_url: urlAbsoluta(sitio.marca.logo_url), ornamento_url: urlAbsoluta(sitio.marca.ornamento_url), videos: null, video_poster: null } : undefined
+  const conMarca = (hijos: React.ReactNode) => (
+    <div style={estiloFuente(marca?.fuente)}>
+      {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
+      {hijos}
+    </div>
+  )
+  if (!info) return conMarca(
     <main className="mx-auto max-w-md space-y-3 px-4 py-16 text-center">
+      {marca?.logo_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={marca.logo_url} alt="" className="mx-auto h-24 object-contain" />}
       <h1 className="text-xl font-bold">No encontramos esa reserva</h1>
       <p className="text-sm text-rs-muted">Revisá que el link esté completo. Si el problema sigue, escribinos por WhatsApp.</p>
-    </main>
+    </main>,
   )
-  if (!/^[a-z0-9-]{2,49}$/.test(slug) || !/^[a-z0-9]{6,20}$/i.test(codigo)) return noEncontrada
   const admin = createAdminClient()
-  const { data } = await admin.rpc('web_reserva_info', { p: { negocio: slug, codigo } })
-  const info = data as (InfoReserva & { ok: boolean }) | null
-  if (!info?.ok) return noEncontrada
   const [{ data: neg }, { data: cal }] = await Promise.all([admin.from('negocios').select('id, zona_horaria').eq('slug', slug).maybeSingle(), admin.rpc('web_calendario', { p: { negocio: slug } })])
   const { data: cfgWeb } = neg?.id ? await admin.from('reservas_web_config').select('ubicacion_automatica').eq('negocio_id', neg.id).maybeSingle() : { data: null }
   const cerr = ((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}
-  return <GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} ubicacionAutomatica={cfgWeb?.ubicacion_automatica === true} />
+  return conMarca(<GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} ubicacionAutomatica={cfgWeb?.ubicacion_automatica === true} marca={marca} logoRisto={`${origenCrm()}/logo.jpeg`} />)
 }

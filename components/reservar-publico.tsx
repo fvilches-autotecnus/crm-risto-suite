@@ -569,14 +569,14 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
 }
 
 /** Adorno del local al pie de la página (el de arriba va dentro del encabezado): fijo, de fondo y sin tapar nada. */
-function Adorno({ marca }: { marca?: Marca }) {
+export function Adorno({ marca }: { marca?: Marca }) {
   if (!marca?.ornamento_url) return null
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={marca.ornamento_url} alt="" aria-hidden className="pointer-events-none fixed -bottom-16 -left-20 -z-10 w-64 rotate-180 select-none opacity-[.12] sm:w-80" />
 }
 
 /** La firma de Risto Suite: el sitio puede tener la marca del local, pero siempre se ve de quién es la herramienta. */
-function PieRisto({ logo }: { logo?: string }) {
+export function PieRisto({ logo }: { logo?: string }) {
   return (
     <p className="flex items-center justify-center gap-1.5 pt-4 text-xs text-rs-muted">
       Reservas con
@@ -587,7 +587,7 @@ function PieRisto({ logo }: { logo?: string }) {
   )
 }
 
-function Banner({ nombre, subtitulo, prueba, marca, variante }: { nombre: string; subtitulo: string | null; prueba: boolean; marca?: Marca; variante: Variante }) {
+export function Banner({ nombre, subtitulo, prueba, marca, variante }: { nombre: string; subtitulo: string | null; prueba: boolean; marca?: Marca; variante: Variante }) {
   const tr = (t: string) => traducir(variante, t)
   const logo = marca?.logo_url
   const videos = marca?.videos?.length ? marca.videos : null   // portada en movimiento detrás del logo
