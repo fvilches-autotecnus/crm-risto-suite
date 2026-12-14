@@ -293,6 +293,17 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
     cumpleanos_mes: mesCump ? Number(mesCump) : null,
     sucursal_id: sucursalId,
     ubicacion,
+  } as Record<string, string | number | null>
+
+  // módulo RRPP: solo un nombre de la lista (o el que la reserva ya tenía)
+  if (ctx.modulosActivos.rrpp && fd.has('rrpp')) {
+    const rrpp = text(fd, 'rrpp')
+    if (rrpp) {
+      const { data: enLista } = await ctx.supabase.from('rrpp').select('id').eq('negocio_id', ctx.negocio.id).eq('nombre', rrpp).maybeSingle()
+      const { data: actual } = !enLista && id ? await ctx.supabase.from('reservas').select('rrpp').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle() : { data: null }
+      if (!enLista && actual?.rrpp !== rrpp) return fail('Ese RRPP no está en la lista')
+    }
+    fila.rrpp = rrpp || null
   }
 
   // Aforo: si la reserva ocupa lugar y hay fecha, se verifica contra las reglas (sede / ubicación / franja). Se puede guardar igual.

@@ -5,7 +5,7 @@
  */
 
 export type ModuloClave =
-  | 'reservas' | 'mesas' | 'shows' | 'carta' | 'pedidos' | 'promos' | 'lista_espera'
+  | 'reservas' | 'asistencia' | 'rrpp' | 'mesas' | 'shows' | 'carta' | 'pedidos' | 'promos' | 'lista_espera'
   | 'clientes' | 'consultas' | 'cumpleanos' | 'vouchers' | 'resenas' | 'fidelizacion' | 'campanas' | 'metricas' | 'resumen' | 'derivadas' | 'conversaciones'
 
 export interface ModuloDef {
@@ -22,6 +22,8 @@ export interface ModuloDef {
 
 export const MODULOS: ModuloDef[] = [
   { clave: 'reservas', titulo: 'Reservas', texto: 'Reservas de mesas: agenda, aforo, ubicaciones, fechas bloqueadas y avisos al cliente.', grupo: 'Operación', porDefecto: true },
+  { clave: 'asistencia', titulo: 'Asistencia', texto: 'Anotar en cada reserva cuántas personas vinieron y en qué mesa se sentaron. Sin necesidad de armar el plano del salón.', grupo: 'Operación', porDefecto: false, conviene: { con: ['reservas'], porque: 'la asistencia se anota sobre las reservas.' } },
+  { clave: 'rrpp', titulo: 'RRPP', texto: 'Lista de relaciones públicas: al cargar o editar una reserva se elige quién la trajo.', grupo: 'Operación', porDefecto: false, conviene: { con: ['reservas'], porque: 'el RRPP se anota en las reservas.' } },
   { clave: 'mesas', titulo: 'Salón y mesas', texto: 'Plano del salón con sus mesas: asignar mesa a cada reserva, ver cuáles están libres, reservadas u ocupadas y mover el servicio en vivo.', grupo: 'Operación', porDefecto: false, conviene: { con: ['reservas'], porque: 'las mesas se asignan a las reservas; sin Reservas solo podrías ver el plano y marcar mesas ocupadas a mano.' } },
   { clave: 'shows', titulo: 'Shows', texto: 'Cartelera de shows y eventos, con imagen, fecha, ubicación y reserva de mesa o entradas.', grupo: 'Operación', porDefecto: false, conviene: { con: ['reservas'], porque: 'los shows se llenan con reservas de mesa; sin Reservas solo podrías mostrar la cartelera.' } },
   { clave: 'carta', titulo: 'Carta', texto: 'Carta digital: categorías, productos, precios y fotos. Sirve para que los clientes vean el menú (con o sin pedidos) y es la base de los pedidos.', grupo: 'Operación', porDefecto: false },
@@ -83,7 +85,7 @@ export const clavesModulos = MODULOS.map((m) => m.clave)
 // El negocio define qué módulos tiene; cada sede puede APAGAR algunos (nunca prender lo que el negocio no tiene).
 // Solo los módulos operativos se pueden apagar por sede: lo demás (clientes, vouchers, campañas…) es del negocio entero.
 
-export const MODULOS_POR_SEDE: ModuloClave[] = ['reservas', 'mesas', 'shows', 'carta', 'pedidos', 'consultas', 'derivadas']
+export const MODULOS_POR_SEDE: ModuloClave[] = ['reservas', 'asistencia', 'mesas', 'shows', 'carta', 'pedidos', 'consultas', 'derivadas']
 
 /** Los módulos del negocio menos los que esa sede apagó (`apagados` = { clave: false }). */
 export function aplicarSede(base: ModulosActivos, apagados: Record<string, unknown> | null | undefined): ModulosActivos {

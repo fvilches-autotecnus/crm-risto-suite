@@ -12,7 +12,9 @@ export async function cargarOpciones(ctx: Contexto): Promise<OpcionesSede> {
   const { data: ts } = await ctx.supabase.from('reservas').select('tipo_reserva').eq('negocio_id', ctx.negocio.id).limit(10000)
   const [catalogo, cfg] = await Promise.all([cargarTiposReserva(ctx), cargarConfigReservas(ctx)])
   const tipos = [...new Set([...catalogo.map((t) => t.clave), ...(ts ?? []).map((t) => t.tipo_reserva as string).filter(Boolean)])]
+  const rrpp = ctx.modulosActivos.rrpp ? ((await ctx.supabase.from('rrpp').select('nombre').eq('negocio_id', ctx.negocio.id).order('nombre')).data ?? []).map((x) => x.nombre as string) : null
   return {
+    rrpp,
     tipos,
     tiposEtiquetas: Object.fromEntries(catalogo.map((t) => [t.clave, t.etiqueta])),
     tiposActivos: catalogo.filter((t) => t.activo).map((t) => t.clave),

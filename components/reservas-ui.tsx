@@ -3,6 +3,8 @@
 import { useEffect, useState, useTransition } from 'react'
 import { CalendarPlus, Check, Columns3, MapPin, MessageSquareText, Pencil, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
 import { marcarLlego } from '@/app/(panel)/fidelidad-actions'
+import { guardarAsistencia } from '@/app/(panel)/asistencia-actions'
+import DialogoAsistencia from '@/components/asistencia-dialogo'
 import { cambiarEstadoReserva, consultarAforo, eliminarReserva, guardarReserva, mesasDeReserva, resolverAvisoSena, restaurarEstadoReserva, restaurarReserva, type ActionResult } from '@/app/(panel)/actions'
 import { useToast } from '@/components/feedback'
 import { FechaInput, HoraInput, NombreApellidoInput, TelefonoInput } from '@/components/inputs'
@@ -14,7 +16,7 @@ import { useAccionFormulario } from '@/components/use-accion-formulario'
 import PlanoElegir from '@/components/plano-elegir'
 import { EstadoVacio, Spinner } from '@/components/ui'
 import { ThOrden, type OrdenTabla } from '@/components/th-orden'
-import { fechaCorta, fechaHoraLarga, horaCorta } from '@/lib/fechas'
+import { fechaCorta, fechaHoraLarga, horaCorta, hoyEn } from '@/lib/fechas'
 import { resumenPromoElegida } from '@/lib/promos'
 import { TIPOS_RESERVA, esEstadoAviso, numeroVisible, formatoMonto, labelEstado, labelTipo, type EstadoReserva, type Reserva } from '@/lib/reservas'
 import type { ChequeoAforo } from '@/lib/aforo'
@@ -67,6 +69,7 @@ export interface OpcionesSede {
   tiposEtiquetas: Record<string, string>           // clave -> nombre que configuró el negocio
   tiposActivos: string[]                            // los que se ofrecen al cargar una reserva
   alertaAforo: number                               // % del aforo a partir del cual se avisa
+  rrpp?: string[] | null                            // módulo RRPP: la lista para elegir (null = el negocio no lo usa)
   conPlano: boolean                                 // el negocio tiene Salón y mesas con al menos un plano: se puede elegir mesa al cargar una reserva
   ubicaciones: { nombre: string; sucursal_id: string | null }[]   // sucursal_id null = vale para todas las sedes; lista vacía = el negocio no usa ubicaciones
   aviso: { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean; porSede: Record<string, { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean }> }   // aviso al cliente por WhatsApp: del negocio y, si la sede tiene los suyos, por sede
@@ -176,6 +179,15 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
           {tiposForm.map((t) => <option key={t} value={t}>{labelTipo(t, op.tiposEtiquetas)}</option>)}
         </select>
       </div>
+      {op.rrpp && (
+        <div>
+          <label className="label" htmlFor="rrpp">RRPP</label>
+          <select id="rrpp" name="rrpp" defaultValue={reserva ? reserva.rrpp ?? '' : op.rrpp.includes('OFICIAL') ? 'OFICIAL' : ''} className="input w-full">
+            <option value="">Sin RRPP</option>
+            {[...new Set([...op.rrpp, ...(reserva?.rrpp ? [reserva.rrpp] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </div>
+      )}
       <HintAforo detalle={detalle} alerta={op.alertaAforo} />
       {op.conPlano && (
         <>
@@ -242,9 +254,9 @@ export function NuevaReservaBtn({ fechaDefault, op }: { fechaDefault?: string; o
 }
 
 /** Elegir qué columnas se ven en la tabla (el número, el cliente, el estado y las acciones son fijas). Se recuerda en una cookie. */
-function SelectorColumnas({ activas, onChange, hayUbicacion, haySede }: { activas: ColumnaClave[]; onChange: (c: ColumnaClave[]) => void; hayUbicacion: boolean; haySede: boolean }) {
+function SelectorColumnas({ activas, onChange, hayUbicacion, haySede, hayRrpp }: { activas: ColumnaClave[]; onChange: (c: ColumnaClave[]) => void; hayUbicacion: boolean; haySede: boolean; hayRrpp: boolean }) {
   const [abierto, setAbierto] = useState(false)
-  const disponibles = COLUMNAS_OPCIONALES.filter((c) => (c.clave !== 'ubicacion' || hayUbicacion) && (c.clave !== 'sede' || haySede))
+  const disponibles = COLUMNAS_OPCIONALES.filter((c) => (c.clave !== 'ubicacion' || hayUbicacion) && (c.clave !== 'sede' || haySede) && (c.clave !== 'rrpp' || hayRrpp))
   const alternar = (c: ColumnaClave) => {
     const nuevas = activas.includes(c) ? activas.filter((x) => x !== c) : COLUMNAS_OPCIONALES.map((x) => x.clave).filter((x) => x === c || activas.includes(x))
     onChange(nuevas)
@@ -268,17 +280,19 @@ function SelectorColumnas({ activas, onChange, hayUbicacion, haySede }: { activa
   )
 }
 
-export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontraron reservas.', op, asistencia = false, mesas = {}, columnas = COLUMNAS_DEFECTO, orden }: { reservas: Reserva[]; puedeEscribir: boolean; vacio?: string; asistencia?: boolean; mesas?: Record<string, string>; op: OpcionesSede; columnas?: ColumnaClave[]; orden?: OrdenTabla }) {
+export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontraron reservas.', op, asistencia = false, registro, mesas = {}, columnas = COLUMNAS_DEFECTO, orden }: { reservas: Reserva[]; puedeEscribir: boolean; vacio?: string; asistencia?: boolean; registro?: { conMesa: boolean }; mesas?: Record<string, string>; op: OpcionesSede; columnas?: ColumnaClave[]; orden?: OrdenTabla }) {
   const zona = useZona()
   const toast = useToast()
   const [cols, setCols] = useState<ColumnaClave[]>(columnas)
   const ver = (c: ColumnaClave) => cols.includes(c)
   const [editando, setEditando] = useState<Reserva | null>(null)
   const [cambio, setCambio] = useState<{ r: Reserva; estado: EstadoReserva } | null>(null)
+  const [anotando, setAnotando] = useState<Reserva | null>(null)
   const [pending, start] = useTransition()
   const [ocupada, setOcupada] = useState<string | null>(null)
   const mostrarSede = Object.keys(op.nombresSede).length > 0
   const mostrarUbicacion = op.ubicaciones.length > 0 || reservas.some((r) => r.ubicacion)
+  const mostrarRrpp = !!op.rrpp
 
   const correr = (id: string, fn: () => Promise<ActionResult>, ok?: (res: ActionResult) => void) =>
     start(async () => {
@@ -314,11 +328,19 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
 
   const llego = (r: Reserva) => correr(r.id, () => marcarLlego(r.id, !r.asistio_en), () => toast({ texto: r.asistio_en ? `Reserva #${numeroVisible(r)}: se quitó “Llegó”` : `Reserva #${numeroVisible(r)}: llegó` }))
 
+  const anotar = (r: Reserva, personas: number | null, mesa?: string) => {
+    setAnotando(null)
+    correr(r.id, () => guardarAsistencia(r.id, personas, mesa), () => toast({ texto: `Reserva #${numeroVisible(r)}: ${personas ? `vinieron ${personas}` : 'asistencia actualizada'}` }))
+  }
+  // mesa anotada a mano (módulo Asistencia); si usa el plano, se muestran las mesas asignadas
+  const mesaAnotada = (r: Reserva) => (registro && !mesas[r.id] && r.mesa_anotada ? r.mesa_anotada : null)
+
   const resolverSena = (r: Reserva) => correr(r.id, () => resolverAvisoSena(r.id), () => toast({ texto: `Reserva #${numeroVisible(r)}: aviso de seña marcado como resuelto` }))
 
   const acciones = (r: Reserva) => (
     <div className="flex justify-end gap-1.5">
-      {asistencia && r.estado === 'confirmada' && <button disabled={pending} onClick={() => llego(r)} title={r.asistio_en ? 'Llegó (tocá para quitarlo)' : 'Marcar que llegó'} aria-pressed={!!r.asistio_en} className={'btn btn-sm ' + (r.asistio_en ? 'border-rs-ok/50 bg-rs-ok/10 text-rs-ok' : '')}><UserCheck size={14} />{r.asistio_en ? 'Llegó' : 'Llegó'}</button>}
+      {registro && r.estado !== 'cancelada' && r.estado !== 'no_show' && <button disabled={pending} onClick={() => setAnotando(r)} title={r.asistencia_personas ? `Vinieron ${r.asistencia_personas} (tocá para cambiarlo)` : 'Anotar asistencia y mesa'} className={'btn btn-sm whitespace-nowrap ' + (r.asistencia_personas ? 'border-rs-ok/50 bg-rs-ok/10 text-rs-ok' : '')}><UserCheck size={14} />{r.asistencia_personas ? `Vinieron ${r.asistencia_personas}` : 'Asistencia'}</button>}
+      {!registro && asistencia && r.estado === 'confirmada' && <button disabled={pending} onClick={() => llego(r)} title={r.asistio_en ? 'Llegó (tocá para quitarlo)' : 'Marcar que llegó'} aria-pressed={!!r.asistio_en} className={'btn btn-sm ' + (r.asistio_en ? 'border-rs-ok/50 bg-rs-ok/10 text-rs-ok' : '')}><UserCheck size={14} />{r.asistio_en ? 'Llegó' : 'Llegó'}</button>}
       {r.estado !== 'confirmada' && <button disabled={pending} onClick={() => pedirCambio(r, 'confirmada')} title="Confirmar" aria-label="Confirmar" className="btn btn-sm text-rs-ok hover:bg-rs-ok/10"><Check size={14} /></button>}
       {r.estado !== 'cancelada' && <button disabled={pending} onClick={() => pedirCambio(r, 'cancelada')} title="Cancelar" aria-label="Cancelar" className="btn btn-sm btn-danger"><X size={14} /></button>}
       <MenuEstado actual={r.estado} deshabilitado={pending} onElegir={(e) => pedirCambio(r, e)} />
@@ -346,13 +368,13 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
   return (
     <>
       {/* Escritorio: tabla */}
-      <div className="hidden justify-end md:flex"><SelectorColumnas activas={cols} onChange={setCols} hayUbicacion={mostrarUbicacion} haySede={mostrarSede} /></div>
+      <div className="hidden justify-end md:flex"><SelectorColumnas activas={cols} onChange={setCols} hayUbicacion={mostrarUbicacion} haySede={mostrarSede} hayRrpp={mostrarRrpp} /></div>
       <div className="card hidden overflow-x-auto md:block">
         <table className="w-full">
           <thead className="sticky top-0 border-b border-rs-border bg-rs-card">
             <tr>
               <th className="th">#</th><Th campo="nombre">Nombre</Th>{ver('telefono') && <Th campo="telefono">Tel</Th>}{mostrarSede && ver('sede') && <th className="th">Sede</th>}{ver('fecha') && <Th campo="fecha">Fecha</Th>}{ver('hora') && <Th campo="hora">Hora</Th>}
-              {ver('personas') && <Th campo="personas" primero="desc">Personas</Th>}{ver('tipo') && <Th campo="tipo">Tipo</Th>}{mostrarUbicacion && ver('ubicacion') && <Th campo="ubicacion">Ubicación</Th>}{ver('observaciones') && <th className="th">Observaciones</th>}<th className="th">Estado</th>{ver('alta') && <Th campo="alta" primero="desc">Alta</Th>}
+              {ver('personas') && <Th campo="personas" primero="desc">Personas</Th>}{ver('tipo') && <Th campo="tipo">Tipo</Th>}{mostrarUbicacion && ver('ubicacion') && <Th campo="ubicacion">Ubicación</Th>}{mostrarRrpp && ver('rrpp') && <th className="th">RRPP</th>}{ver('observaciones') && <th className="th">Observaciones</th>}<th className="th">Estado</th>{ver('alta') && <Th campo="alta" primero="desc">Alta</Th>}
               {puedeEscribir && <th className="th text-right">Acciones</th>}
             </tr>
           </thead>
@@ -365,9 +387,10 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
                 {mostrarSede && ver('sede') && <td className="td text-rs-muted">{r.sucursal_id ? op.nombresSede[r.sucursal_id] ?? '—' : '—'}</td>}
                 {ver('fecha') && <td className="td">{fechaCorta(r.fecha)}</td>}
                 {ver('hora') && <td className="td">{horaCorta(r.hora)}</td>}
-                {ver('personas') && <td className="td">{r.cantidad_personas ?? '—'}{mesas[r.id] && <a href={`/mesas?fecha=${r.fecha ?? ''}`} className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav" title="Ver en el plano del salón">Mesa {mesas[r.id]}</a>}</td>}
+                {ver('personas') && <td className="td">{r.cantidad_personas ?? '—'}{mesas[r.id] && <a href={`/mesas?fecha=${r.fecha ?? ''}`} className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav" title="Ver en el plano del salón">Mesa {mesas[r.id]}</a>}{mesaAnotada(r) && <span className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav">Mesa {mesaAnotada(r)}</span>}</td>}
                 {ver('tipo') && <td className="td text-rs-muted">{labelTipo(r.tipo_reserva, op.tiposEtiquetas)}</td>}
                 {mostrarUbicacion && ver('ubicacion') && <td className="td text-rs-muted">{r.ubicacion ?? '—'}</td>}
+                {mostrarRrpp && ver('rrpp') && <td className="td text-rs-muted">{r.rrpp ?? '—'}</td>}
                 {ver('observaciones') && <td className="td max-w-[200px] truncate text-rs-muted" title={nota(r) ?? ''}>{nota(r) ?? '—'}</td>}
                 <td className="td"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></td>
                 {ver('alta') && <td className="td whitespace-nowrap text-xs text-rs-muted">{fechaHoraLarga(r.creado_en, zona)}</td>}
@@ -396,8 +419,10 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
               {mostrarSede && r.sucursal_id && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{op.nombresSede[r.sucursal_id] ?? '—'}{r.ubicacion ? ` · ${r.ubicacion}` : ''}</span>}
               {(!mostrarSede || !r.sucursal_id) && r.ubicacion && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{r.ubicacion}</span>}
               <span>{labelTipo(r.tipo_reserva, op.tiposEtiquetas)}</span>
+              {mostrarRrpp && r.rrpp && <span>RRPP: {r.rrpp}</span>}
               {(r.opcion?.nombre || r.campana) && <span className="basis-full"><DatosPromo r={r} /></span>}
               {mesas[r.id] && <a href={`/mesas?fecha=${r.fecha ?? ''}`} className="font-semibold text-rs-lav">Mesa {mesas[r.id]}</a>}
+              {mesaAnotada(r) && <span className="font-semibold text-rs-lav">Mesa {mesaAnotada(r)}</span>}
             </div>
             {nota(r) && <p className="mt-2 flex items-start gap-1 text-xs italic text-rs-muted/70"><MessageSquareText size={11} className="mt-0.5 shrink-0" />{nota(r)}</p>}
             {puedeEscribir && <div className="mt-3 border-t border-rs-border/60 pt-3">{acciones(r)}</div>}
@@ -411,6 +436,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
           <ReservaForm reserva={editando} onDone={() => setEditando(null)} op={op} />
         </Modal>
       )}
+      {anotando && registro && <DialogoAsistencia r={anotando} conMesa={registro.conMesa} hoy={hoyEn(zona)} ocupado={pending} onClose={() => setAnotando(null)} onGuardar={(p, m) => anotar(anotando, p, m)} />}
       {cambio && (
         <DialogoCambioEstado
           r={cambio.r} estado={cambio.estado} aviso={avisoDe(cambio.r)} ocupado={pending}

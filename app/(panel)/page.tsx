@@ -56,6 +56,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const reservasDia = (delDia ?? []) as Reserva[]
   const activas = reservasDia.filter(ocupaLugar)
   const personasDia = activas.reduce((s, r) => s + (r.cantidad_personas ?? 0), 0)
+  const conAsistencia = ctx.modulosActivos.asistencia ? reservasDia.filter((r) => r.asistencia_personas) : []
+  const vinieron = conAsistencia.reduce((s, r) => s + (r.asistencia_personas ?? 0), 0)
 
   const filas = rango ?? []
   const contar = (desde: string, hasta: string) => filas.filter((f) => f.fecha! >= desde && f.fecha! <= hasta && ESTADOS_OCUPAN.includes(f.estado as EstadoReserva))
@@ -118,11 +120,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="card-title">Reservas de {dia === hoy ? 'hoy' : fechaLarga(dia)}</h2>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-rs-muted/80">{reservasDia.length} reserva{reservasDia.length === 1 ? '' : 's'}</span>
+            <span className="text-xs text-rs-muted/80">{reservasDia.length} reserva{reservasDia.length === 1 ? '' : 's'}{conAsistencia.length > 0 && ` · vinieron ${vinieron} persona${vinieron === 1 ? '' : 's'} en ${conAsistencia.length}`}</span>
             {ctx.puedeEscribir && <NuevaReservaBtn fechaDefault={dia} op={op} />}
           </div>
         </div>
-        <ReservasTabla reservas={reservasDia} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={await usaAsistencia(ctx)} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} mesas={await mesasPorReserva(ctx, reservasDia.map((r) => r.id))} vacio={dia === hoy ? 'No hay reservas para hoy' : 'No hay reservas para este día'} />
+        <ReservasTabla reservas={reservasDia} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={await usaAsistencia(ctx)} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} mesas={await mesasPorReserva(ctx, reservasDia.map((r) => r.id))} vacio={dia === hoy ? 'No hay reservas para hoy' : 'No hay reservas para este día'} />
       </section>
 
       <section>

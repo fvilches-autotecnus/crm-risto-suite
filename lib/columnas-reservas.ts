@@ -11,13 +11,14 @@ export const COLUMNAS_OPCIONALES = [
   { clave: 'personas', etiqueta: 'Personas y mesa' },
   { clave: 'tipo', etiqueta: 'Tipo' },
   { clave: 'ubicacion', etiqueta: 'Ubicación' },
+  { clave: 'rrpp', etiqueta: 'RRPP' },
   { clave: 'observaciones', etiqueta: 'Observaciones (columna aparte)' },
   { clave: 'alta', etiqueta: 'Fecha de alta' },
 ] as const
 export type ColumnaClave = (typeof COLUMNAS_OPCIONALES)[number]['clave']
 
 /** Lo que se ve si la persona todavía no eligió: lo esencial. Las observaciones salen en letra chica debajo del nombre. */
-export const COLUMNAS_DEFECTO: ColumnaClave[] = ['telefono', 'sede', 'fecha', 'hora', 'personas', 'ubicacion']
+export const COLUMNAS_DEFECTO: ColumnaClave[] = ['telefono', 'sede', 'fecha', 'hora', 'personas', 'ubicacion', 'rrpp']
 
 /** Lee la cookie ("telefono,fecha,…"); si no hay o no sirve, usa las de siempre. */
 export function leerColumnas(valor: string | undefined | null): ColumnaClave[] {

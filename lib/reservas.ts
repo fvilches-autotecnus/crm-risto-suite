@@ -62,6 +62,9 @@ export interface Reserva {
   texto_original: string | null
   motivo_cancelacion: string | null
   asistio_en: string | null   // cuándo se marcó que el cliente llegó (Fidelización)
+  asistencia_personas: number | null   // módulo Asistencia: cuántas personas vinieron
+  mesa_anotada: string | null          // módulo Asistencia: mesa escrita a mano (sin plano de salón)
+  rrpp: string | null                  // módulo RRPP: quién trajo la reserva
   monto_sena: number | null
   /** Pago de la seña ya acreditado (si lo hubo). Solo sirve para avisar en pantalla cuando la reserva se modifica o cancela con seña pagada. */
   pago?: PagoSena | null
@@ -75,7 +78,7 @@ export interface Reserva {
 export const numeroVisible = (r: { numero: number; numero_sede?: number | null }) => r.numero_sede ?? r.numero
 
 export const RESERVA_COLS =
-  'id, numero, numero_sede, cliente_id, sucursal_id, ubicacion, cliente_nombre, cliente_telefono, fecha, hora, cantidad_personas, tipo_reserva, observaciones, estado, es_manual, cumpleanos_dia, cumpleanos_mes, texto_original, motivo_cancelacion, monto_sena, asistio_en, opcion, campana, creado_en, pago:datos_origen->mp'
+  'id, numero, numero_sede, cliente_id, sucursal_id, ubicacion, cliente_nombre, cliente_telefono, fecha, hora, cantidad_personas, tipo_reserva, observaciones, estado, es_manual, cumpleanos_dia, cumpleanos_mes, texto_original, motivo_cancelacion, monto_sena, asistio_en, asistencia_personas, mesa_anotada, rrpp, opcion, campana, creado_en, pago:datos_origen->mp'
 
 /** Huella de la situación de la reserva para el aviso de seña: cancelada, o día + hora + personas (el estado no cuenta: confirmarla de nuevo no reabre el aviso). */
 export const firmaSena = (r: Pick<Reserva, 'estado' | 'fecha' | 'hora' | 'cantidad_personas'>) => (r.estado === 'cancelada' ? 'cancelada' : `${r.fecha ?? ''}|${r.hora ? r.hora.slice(0, 5) : ''}|${r.cantidad_personas ?? ''}`)

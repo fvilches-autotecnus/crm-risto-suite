@@ -28,6 +28,7 @@ import { labelTipo } from '@/lib/reservas'
 import ConfigTiposReserva, { type FilaTipo } from '@/components/config-tipos-reserva'
 import ConfigPromosReserva, { type TipoConPromos } from '@/components/config-promos-reserva'
 import ConfigMenusGrupo from '@/components/config-menus-grupo'
+import ConfigRrpp from '@/components/config-rrpp'
 import type { MenuGrupoEntrada } from '../promos-actions'
 import ConfigCalendario, { type AmbitoApertura, type DiaExtraUI } from '@/components/config-calendario'
 import ConfigConfirmacion from '@/components/config-confirmacion'
@@ -233,6 +234,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
   const muestraSedes = ctx.puedeAdministrar && !restringido && (conSedes || esSuper)
 
   // ¿qué secciones hay? (lo que el usuario puede cambiar y lo que el negocio usa)
+  const listaRrpp = mods.rrpp ? (((await ctx.supabase.from('rrpp').select('id, nombre').eq('negocio_id', negocio.id).order('nombre')).data ?? []) as { id: string; nombre: string }[]) : []
   const hayTodo = {
     negocio: !esSede && !restringido,
     ticket: mods.reservas && ctx.puedeAdministrar && !esSede && !restringido,
@@ -241,6 +243,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     tipos: !!cfgRes, confirmacion: !!cfgRes, parametros: !!cfgRes, web: !!webCfg, botReserva: usaRespuestaBot, pedidos: veAjustesPedidos,
     etiquetas: ctx.puedeAdministrar && !esSede && !restringido,
     usuarios: ctx.puedeAdministrar && !esSede && !restringido,
+    rrpp: mods.rrpp && ctx.puedeAdministrar && !esSede && !restringido,
     funciones: esSuper && !esSede, pausas: esSuper && ctx.tieneApagadoBot && !esSede,
   }
   const hay = solo ? Object.fromEntries(Object.entries(hayTodo).map(([k, v]) => [k, v && solo.includes(k === 'web' ? 'reservas-web' : k === 'botReserva' ? 'bot-reserva' : k)])) as typeof hayTodo : hayTodo
@@ -254,7 +257,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     { id: 'g-web', titulo: 'Sitio de reservas', texto: 'La página donde tus clientes reservan solos.', items: [...(hay.web ? [{ id: 'reservas-web', label: 'Sitio de reservas' }] : []), ...(hay.botReserva ? [{ id: 'bot-reserva', label: 'Bot: reservas para hoy' }] : [])] },
     { id: 'g-pedidos', titulo: 'Pedidos', texto: 'Cuándo y cómo se reciben los pedidos de la carta y del bot.', items: hay.pedidos ? [{ id: 'pedidos-general', label: 'Recepción' }, { id: 'pedidos-entregas', label: 'Formas de entrega' }, { id: 'pedidos-horarios', label: 'Horarios de pedidos' }, { id: 'pedidos-pagos', label: 'Medios de pago' }, { id: 'pedidos-descuentos', label: 'Descuentos' }] : [] },
     { id: 'g-clientes', titulo: 'Clientes', texto: 'Cómo clasificás a tus clientes.', items: hay.etiquetas ? [{ id: 'etiquetas', label: 'Etiquetas' }] : [] },
-    { id: 'g-equipo', titulo: 'Equipo', texto: 'Quién entra al sistema y con qué permisos.', items: hay.usuarios ? [{ id: 'usuarios', label: 'Usuarios' }] : [] },
+    { id: 'g-equipo', titulo: 'Equipo', texto: 'Quién entra al sistema y con qué permisos.', items: [...(hay.usuarios ? [{ id: 'usuarios', label: 'Usuarios' }] : []), ...(hay.rrpp ? [{ id: 'rrpp', label: 'RRPP' }] : [])] },
     { id: 'g-tecnico', titulo: 'Técnico', texto: 'Conexiones y módulos del negocio.', items: [...(hay.funciones ? [{ id: 'funciones', label: 'Funciones y módulos' }] : []), ...(hay.pausas ? [{ id: 'pausas', label: 'Pausa de chats' }] : [])] },
   ].filter((g) => g.items.length > 0)
   const grupoDe = (id: string) => grupos.find((g) => g.id === id)
@@ -413,6 +416,12 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
               modo="negocio" negocioActual={negocio.id} esSuperadmin={ctx.esSuperadmin} miRol={ctx.rol} yoId={ctx.userId}
             />
           </section>
+        )}
+
+        {hay.rrpp && (
+          <Seccion id="rrpp" i={n++} titulo="RRPP" texto="Las relaciones públicas que podés elegir al cargar o editar una reserva. Sacar a alguien de la lista no cambia las reservas que ya lo tienen.">
+            <ConfigRrpp lista={listaRrpp} puedeEditar={ctx.puedeAdministrar} />
+          </Seccion>
         )}
 
         {enc('g-tecnico')}
