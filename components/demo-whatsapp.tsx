@@ -21,7 +21,7 @@ const pasosReserva = (nombre: string): Paso[] => [
   { de: 'cli', texto: 'Hola' },
   { de: 'bot', texto: menu(nombre) },
   { de: 'cli', texto: '1' },
-  { de: 'bot', texto: '¡Genial! 🙌 Para reservar, ingresá a este link, elegí el día, el horario y la cantidad de personas, y al final tocá *Enviar por WhatsApp* para confirmarla:\n\nhttps://crm.ristosuite.app/reservar/demo', espera: 'sitio' },
+  { de: 'bot', texto: '¡Genial! 🙌 Para reservar, ingresá a este link, elegí el día, el horario y la cantidad de personas, y al final tocá *Enviar por WhatsApp* para confirmarla:\n\nhttps://reservas.ristosuite.app/reservar/demo', espera: 'sitio' },
 ]
 
 /** Igual que la reserva: el bot manda el link de la carta, el cliente arma el pedido ahí (sin teléfono) y lo confirma con el mensaje de WhatsApp del final. */

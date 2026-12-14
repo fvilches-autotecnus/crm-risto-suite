@@ -1,6 +1,7 @@
 'use client'
 
 import { CHIP_CHECK } from '@/lib/chips'
+import { origenPublico } from '@/lib/origen-reservas'
 import { sinTildes } from '@/lib/validar'
 import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
@@ -25,7 +26,7 @@ export default function ReservasWebSede({ sede, config, pisados, slug, tiposDisp
   const [origen, setOrigen] = useState('')
   const [alias, setAlias] = useState(sede.alias_web ?? '')
   const copiarEnlace = async (t: string) => { try { await navigator.clipboard.writeText(t); toast({ texto: 'Enlace copiado' }) } catch { toast({ tipo: 'error', texto: t }) } }
-  useEffect(() => setOrigen(window.location.origin), [])
+  useEffect(() => setOrigen(origenPublico(window.location.origin)), [])
   const enlace = `${origen}/reservar/${slug}?sede=${sinTildes(sede.nombre)}`
   const g = (id: string) => ({ sedeId: sede.id, pisado: !!pisados[id] })
   return (
@@ -72,7 +73,7 @@ export default function ReservasWebSede({ sede, config, pisados, slug, tiposDisp
             <a href={`/reservar/${sede.alias_web}`} target="_blank" rel="noopener noreferrer" className="btn btn-sm"><ExternalLink size={13} />Abrir</a>
           </div>
         )}
-        <p className="text-xs text-rs-muted">¿Querés publicarla en otro dominio, por ejemplo <span className="font-mono">reservas.ristosuite.app/{alias.trim() || 'mi-sede'}</span>? Se hace con una regla en el proyecto de ese dominio que reenvíe esa dirección a <span className="font-mono">{origen}/reservar/{alias.trim() || 'mi-sede'}</span> (ver el manual).</p>
+        <p className="text-xs text-rs-muted">¿Querés publicarla en otro dominio, por ejemplo <span className="font-mono">reservas.ristosuite.app/{alias.trim() || 'mi-sede'}</span>? Se hace con una regla en el proyecto de ese dominio que reenvíe esa dirección a <span className="font-mono">https://crm.ristosuite.app/reservar/{alias.trim() || 'mi-sede'}</span> (ver el manual).</p>
       </div>
       )}
 

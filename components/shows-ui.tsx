@@ -11,6 +11,7 @@ import { useAccionFormulario } from '@/components/use-accion-formulario'
 import { CampoImagen, useCampoImagen } from '@/components/campo-imagen'
 import { urlImagen } from '@/lib/carta'
 import { fechaLarga, horaCorta } from '@/lib/fechas'
+import { origenPublico } from '@/lib/origen-reservas'
 import { MODALIDADES, enlaceReservaShow, modalidadDe, type ModalidadShow, type Show } from '@/lib/shows'
 
 interface Props { shows: Show[]; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; slug: string; negocio: string; hoy: string; puedeEscribir: boolean; puedeEliminar: boolean }
@@ -83,7 +84,7 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slu
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <button type="button" disabled={pend} onClick={() => ejecutar(() => alternarShow(s.id))} aria-label={s.visible ? 'Ocultar de la cartelera' : 'Mostrar en la cartelera'} title={s.visible ? 'Ocultar de la cartelera pública' : 'Mostrar en la cartelera pública'} className="btn btn-sm w-8 px-0">{s.visible ? <Eye size={13} /> : <EyeOff size={13} />}</button>
                       <button type="button" onClick={() => setModal({ show: s })} aria-label="Editar show" className="btn btn-sm w-8 px-0"><Pencil size={13} /></button>
-                      {s.modalidad === 'reserva' && <button type="button" onClick={() => copiar(base + enlaceReservaShow(slug, s, ubic), 'Enlace de reserva del show copiado')} className="btn btn-sm"><Link2 size={13} />Enlace de reserva</button>}
+                      {s.modalidad === 'reserva' && <button type="button" onClick={() => copiar(origenPublico(base) + enlaceReservaShow(slug, s, ubic), 'Enlace de reserva del show copiado')} className="btn btn-sm"><Link2 size={13} />Enlace de reserva</button>}
                       {puedeEliminar && <button type="button" disabled={pend} onClick={() => borrar(s)} aria-label="Eliminar show" className="btn btn-sm btn-danger w-8 px-0"><Trash2 size={13} /></button>}
                     </div>
                   )}

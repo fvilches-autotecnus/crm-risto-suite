@@ -5,6 +5,7 @@ import { urlImagen } from '@/lib/carta'
 import { hoyEn } from '@/lib/fechas'
 import { iconosMarca, normalizarMarca, origenCrm, urlAbsoluta, variablesMarca, type Marca } from '@/lib/marca'
 import { resolverModulos } from '@/lib/modulos'
+import { origenPublico } from '@/lib/origen-reservas'
 import { estiloFuente } from '@/lib/fuentes-marca'
 import { enlaceReservaShow, type Show } from '@/lib/shows'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -69,7 +70,7 @@ export default async function ShowsPublicosPage({ params }: { params: Promise<{ 
                 <li key={s.id}>
                   <TarjetaShow show={{ titulo: s.titulo, descripcion: s.descripcion, img: urlImagen(s.imagen_path), hora: s.hora, ubicacion: ubic, modalidad: s.modalidad, enlace: s.enlace, turnos: s.turnos ?? [] }} fecha={s.fecha}
                     // dirección completa: la cartelera también se publica en otro dominio (eventos.ristosuite.app), que no tiene /reservar
-                    reservarHref={s.modalidad === 'reserva' && d.sePuedeReservar ? origenCrm() + enlaceReservaShow(slug, s, ubic) : null} />
+                    reservarHref={s.modalidad === 'reserva' && d.sePuedeReservar ? origenPublico(origenCrm()) + enlaceReservaShow(slug, s, ubic) : null} />
                 </li>
               )
             })}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
+import { origenPublico } from '@/lib/origen-reservas'
 import { ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { borrarSitioWeb, guardarSitioWeb } from '@/app/(panel)/sitios-web-actions'
 import { useConfirm, useToast } from '@/components/feedback'
@@ -15,7 +16,7 @@ interface SedeLista { id: string; nombre: string }
 /** Sitios de reservas que agrupan las sedes que el negocio elija (cada uno con su dirección, textos y marca). */
 export default function SitiosWeb({ sitios, sedes }: { sitios: SitioWebCfg[]; sedes: SedeLista[] }) {
   const [origen, setOrigen] = useState('')
-  useEffect(() => setOrigen(window.location.origin), [])
+  useEffect(() => setOrigen(origenPublico(window.location.origin)), [])
   return (
     <section id="sitios-agrupados" className="mt-6 space-y-3 border-t border-rs-border pt-4">
       <div>

@@ -11,6 +11,7 @@ import { enviarPruebaPedido } from '@/lib/notify-pedidos'
 import { ESTADOS_AVISO_PEDIDO } from '@/lib/pedidos'
 import { chequearReserva, type ChequeoAforo } from '@/lib/aforo'
 import { MAX_TICKET } from '@/lib/ticket'
+import { origenPublico } from '@/lib/origen-reservas'
 import { ESTADOS, ESTADOS_AVISO, ESTADOS_OCUPAN, avisaReservaManual, esEstadoAviso, firmaSena, type EstadoReserva } from '@/lib/reservas'
 
 export interface ActionResult {
@@ -345,7 +346,7 @@ async function linkDeGestion(ctx: Awaited<ReturnType<typeof getContexto>>, reser
   if (!cg) return null
   const h = await headers()
   const host = h.get('x-forwarded-host') ?? h.get('host')
-  return host ? `${h.get('x-forwarded-proto') ?? 'https'}://${host}/reservar/${ctx.negocio.slug}/r/${cg}` : null
+  return host ? `${origenPublico(`${h.get('x-forwarded-proto') ?? 'https'}://${host}`)}/reservar/${ctx.negocio.slug}/r/${cg}` : null
 }
 
 export async function cambiarEstadoReserva(id: string, estado: EstadoReserva, motivo?: string, monto?: number, notificar?: boolean): Promise<ActionResult> {

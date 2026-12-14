@@ -2,7 +2,7 @@
 /** 'viernes 11 de diciembre' (para hablarle al cliente). */
 export const fechaHablada = (fecha: string) => new Date(fecha + 'T12:00:00Z').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '')
 
-import { ORIGEN_RESERVAS } from '@/lib/origen-reservas'
+import { ORIGEN_RESERVAS, origenPublico } from '@/lib/origen-reservas'
 
 export type EstadoEspera = 'pendiente' | 'esperando' | 'avisada' | 'reservando' | 'reservo' | 'vencida' | 'rechazo' | 'caducada' | 'quitada' | 'fallo_envio'
 
@@ -43,7 +43,7 @@ export const mensajeInscripcion = (d: { local: string; codigo: string; nombre: s
 /** Los nombres se guardan en mayúsculas: en el mensaje va solo el de pila, con inicial mayúscula. */
 export const nombreDePila = (nombre: string) => { const n = (nombre.trim().split(/\s+/)[0] ?? '').toLocaleLowerCase('es-AR'); return n ? n[0].toLocaleUpperCase('es-AR') + n.slice(1) : '' }
 
-export const linkEspera = (origen: string, slug: string, token: string) => (ORIGEN_RESERVAS ? `${ORIGEN_RESERVAS}/${slug}/e/${token}` : `${origen}/reservar/${slug}/e/${token}`)
+export const linkEspera = (origen: string, slug: string, token: string) => (ORIGEN_RESERVAS ? `${ORIGEN_RESERVAS}/${slug}/e/${token}` : `${origenPublico(origen)}/reservar/${slug}/e/${token}`)
 
 /** Los mensajes que se mandan desde el link personal: solo valen desde el mismo número que se anotó. */
 export const mensajeConfirmacion = (local: string, codigo: string, voy: boolean) => `SOLICITUD DE RESERVA - ${local} (${voy ? 'confirmo mi lugar' : 'no voy a poder'})\nCódigo: ${codigo}`
