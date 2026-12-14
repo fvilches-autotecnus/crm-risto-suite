@@ -24,6 +24,7 @@ import PortadaVideo from '@/components/portada-video'
 import { traducir, type Variante } from '@/lib/idioma'
 import { conCodigo, type CodigoError } from '@/lib/codigos-error'
 import { tipoDisponibleEn } from '@/lib/tipos-disponibilidad'
+import AvisoLluvia from '@/components/aviso-lluvia'
 import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type MenuGrupoWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
 import AnotarseEspera from '@/components/espera-anotarse'
 
@@ -553,6 +554,7 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
                 </div>
               )}
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
+              <AvisoLluvia slug={slug} fecha={fecha} hora={hora} personas={personas} ubicacion={ubicacion} sede={sedeId} />
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
               <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuando(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{menuElegido ? ` · ${menuElegido.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
               <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
