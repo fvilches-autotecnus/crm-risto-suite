@@ -36,7 +36,9 @@ import { createAdminClient } from '@/lib/supabase/server'
 import ConfigParametrosReservas from '@/components/config-parametros-reservas'
 import { cargarConfigReservas, cargarTiposReserva } from '@/lib/config-reservas-servidor'
 import type { ConfigReservas } from '@/lib/reservas-config'
-import { sumarDias } from '@/lib/fechas'
+import { sumarDias, fechaHoraCorta } from '@/lib/fechas'
+import ConfigRespuestaReserva from '@/components/config-respuesta-reserva'
+import { leerReglas, type ReglaReserva } from '@/lib/respuesta-reserva'
 import { CatalogosPedidos, PedidosEntregas, PedidosGeneral, PedidosHorarios, PedidosMedios } from '@/components/config-pedidos'
 import { cargarConfigPedidos, cargarDescuentos } from '@/lib/pedidos-servidor'
 import { PedidosDescuentos } from '@/components/config-descuentos'
@@ -212,6 +214,13 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     for (const h of hs ?? []) { const k = String(h.hora).slice(0, 5); cuenta[k] = (cuenta[k] ?? 0) + 1 }
     webHorarios = Object.entries(cuenta).filter(([, c]) => c >= 5).map(([k]) => k).sort()
   }
+  // qué contesta el bot al pedir reserva: solo en los negocios cuyo bot lo lee
+  const usaRespuestaBot = mods.reservas && ctx.puedeAdministrar && !esSede && !restringido && (negocio.modulos as Record<string, unknown> | null)?.respuesta_reserva_bot === true
+  let reglasBot: ReglaReserva[] = []
+  if (usaRespuestaBot) {
+    const { data: rb } = await supabase.from('reservas_web_config').select('bot_reserva_reglas').eq('negocio_id', negocio.id).maybeSingle()
+    reglasBot = leerReglas(rb?.bot_reserva_reglas)
+  }
   const etiquetas: EtiquetaConfig[] = ((etiquetasDb ?? []) as unknown as { id: string; nombre: string; bc_tag_id: number | null; cliente_etiquetas: { count: number }[] }[]).map((e) => ({ id: e.id, nombre: e.nombre, total: e.cliente_etiquetas?.[0]?.count ?? 0, vinculada: !!e.bc_tag_id }))
   const usuarios: UsuarioUI[] = ((miembros ?? []) as any[]).filter((m) => m.perfiles).map((m) => ({
     id: m.perfiles.id, usuario: m.perfiles.usuario, nombre: m.perfiles.nombre, activo: m.perfiles.activo, es_superadmin: m.perfiles.es_superadmin,
@@ -229,12 +238,12 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
     ticket: mods.reservas && ctx.puedeAdministrar && !esSede && !restringido,
     sedes: muestraSedes && !esSede,
     aforo: mods.reservas, calendario: !!cfgRes, bloqueos: mods.reservas, ubicaciones: mods.reservas && ctx.puedeAdministrar,
-    tipos: !!cfgRes, confirmacion: !!cfgRes, parametros: !!cfgRes, web: !!webCfg, pedidos: veAjustesPedidos,
+    tipos: !!cfgRes, confirmacion: !!cfgRes, parametros: !!cfgRes, web: !!webCfg, botReserva: usaRespuestaBot, pedidos: veAjustesPedidos,
     etiquetas: ctx.puedeAdministrar && !esSede && !restringido,
     usuarios: ctx.puedeAdministrar && !esSede && !restringido,
     funciones: esSuper && !esSede, pausas: esSuper && ctx.tieneApagadoBot && !esSede,
   }
-  const hay = solo ? Object.fromEntries(Object.entries(hayTodo).map(([k, v]) => [k, v && solo.includes(k === 'web' ? 'reservas-web' : k)])) as typeof hayTodo : hayTodo
+  const hay = solo ? Object.fromEntries(Object.entries(hayTodo).map(([k, v]) => [k, v && solo.includes(k === 'web' ? 'reservas-web' : k === 'botReserva' ? 'bot-reserva' : k)])) as typeof hayTodo : hayTodo
   const grupos: (GrupoIndice & { id: string; texto?: string })[] = [
     { id: 'g-general', titulo: 'General', texto: 'Los datos del negocio y sus sedes.', items: [...(hay.negocio ? [{ id: 'negocio', label: 'Negocio' }] : []), ...(hay.ticket ? [{ id: 'ticket', label: 'Ticket promedio' }] : []), ...(hay.sedes ? [{ id: 'sedes', label: 'Sedes' }] : [])] },
     { id: 'g-reservas', titulo: 'Reservas', texto: 'Cuándo se puede reservar y cuántos entran.', items: [
@@ -242,7 +251,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
       ...(hay.ubicaciones ? [{ id: 'ubicaciones', label: 'Ubicaciones' }] : []), ...(hay.tipos ? [{ id: 'tipos', label: 'Tipos de reserva' }] : []),
       ...(hay.confirmacion ? [{ id: 'confirmacion', label: 'Confirmación' }] : []), ...(hay.parametros ? [{ id: 'parametros', label: 'Parámetros' }] : []),
     ] },
-    { id: 'g-web', titulo: 'Sitio de reservas', texto: 'La página donde tus clientes reservan solos.', items: hay.web ? [{ id: 'reservas-web', label: 'Sitio de reservas' }] : [] },
+    { id: 'g-web', titulo: 'Sitio de reservas', texto: 'La página donde tus clientes reservan solos.', items: [...(hay.web ? [{ id: 'reservas-web', label: 'Sitio de reservas' }] : []), ...(hay.botReserva ? [{ id: 'bot-reserva', label: 'Bot: reservas para hoy' }] : [])] },
     { id: 'g-pedidos', titulo: 'Pedidos', texto: 'Cuándo y cómo se reciben los pedidos de la carta y del bot.', items: hay.pedidos ? [{ id: 'pedidos-general', label: 'Recepción' }, { id: 'pedidos-entregas', label: 'Formas de entrega' }, { id: 'pedidos-horarios', label: 'Horarios de pedidos' }, { id: 'pedidos-pagos', label: 'Medios de pago' }, { id: 'pedidos-descuentos', label: 'Descuentos' }] : [] },
     { id: 'g-clientes', titulo: 'Clientes', texto: 'Cómo clasificás a tus clientes.', items: hay.etiquetas ? [{ id: 'etiquetas', label: 'Etiquetas' }] : [] },
     { id: 'g-equipo', titulo: 'Equipo', texto: 'Quién entra al sistema y con qué permisos.', items: hay.usuarios ? [{ id: 'usuarios', label: 'Usuarios' }] : [] },
@@ -356,6 +365,12 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
           <Seccion id="reservas-web" i={n++} titulo="Sitio de reservas" texto="Una página pública para que los clientes reserven solos, eligiendo su mesa en el plano o dejando que un asesor la elija. Usa tus ubicaciones, aforo, fechas bloqueadas y planos de mesas.">
             <div className="mt-3">{sedeAmb && sedesWeb.find((x) => x.id === sedeAmb.id) ? <ReservasWebSede key={sedeAmb.id} sede={sedesWeb.find((x) => x.id === sedeAmb.id)!} config={{ ...webCfg!, ...(ovSede?.web ?? {}) } as ConfigReservasWeb} pisados={Object.fromEntries(GRUPOS_WEB.map((g) => [g.id, grupoPisado(ovSede, g.id)]))} slug={negocio.slug} tiposDisponibles={webTipos} tecnico={esSuper} /> : <ReservasWebConfig config={webCfg!} tieneWhatsapp={!!negocio.whatsapp_nro || sedesWeb.some((x) => !!x.whatsapp)} sedes={sedesWeb} slug={negocio.slug} tiposDisponibles={webTipos} horariosSugeridos={webHorarios} tecnico={esSuper} />}</div>
             {esSuper && !sedeAmb && sedesWeb.length >= 2 && <SitiosWeb sitios={sitiosAgrupados} sedes={sedesWeb.map((x) => ({ id: x.id, nombre: x.nombre }))} />}
+          </Seccion>
+        )}
+
+        {hay.botReserva && (
+          <Seccion id="bot-reserva" i={n++} titulo="Bot: reservas para hoy" texto="Qué contesta el bot de WhatsApp cuando el cliente quiere reservar para hoy, según el día y la hora en que escribe.">
+            <div className="mt-3"><ConfigRespuestaReserva inicial={reglasBot} hoy={hoy} ahora={fechaHoraCorta(new Date().toISOString(), negocio.zona_horaria).slice(-5)} /></div>
           </Seccion>
         )}
 
