@@ -39,6 +39,8 @@ interface Props {
   sinWhatsappNegocio?: boolean
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
   variante?: Variante
+  /** Tipos que ese día no tienen ningún turno, por sede ('*' si no hay sedes) y fecha: no se ofrecen. */
+  sinTurno?: Record<string, Record<string, string[]>>
   /** Módulo "Lista de espera": con horarios completos se ofrece anotarse. */
   listaEspera?: boolean
   /** Sitio del negocio de demostración (/demo): dentro del celular de la demo, el paso «Enviar por WhatsApp» se emula en el chat en vez de abrir WhatsApp. */
@@ -86,7 +88,7 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false, demo = false }: Props) {
+export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false, demo = false }: Props) {
   const tr = (t: string) => traducir(variante, t)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
@@ -103,11 +105,19 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
   const diasCerrados = useMemo(() => new Set(cerrados[conSedes ? sedeId : '*'] ?? []), [cerrados, conSedes, sedeId])
   // motivos que el local decidió mostrar: siempre los del día elegido y, además, los próximos cierres (así se entiende por qué un día aparece deshabilitado)
   const avisosCierre = useMemo(() => { let otros = 0; return (avisos[conSedes ? sedeId : '*'] ?? []).filter((a) => a.fecha === fecha || ++otros <= 5) }, [avisos, conSedes, sedeId, fecha])
-  // tipos de reserva que se ofrecen ese día (algunos son solo de ciertos días de la semana o de fechas puntuales)
+  const [tipo, setTipo] = useState(tiposTodos[0]?.value ?? 'comun')
+  const tipoPedido = useRef<string | null>(null)   // tipo que trae el enlace, mientras el día elegido no lo ofrezca
+  // tipos de reserva que se ofrecen ese día (algunos son solo de ciertos días de la semana o de fechas puntuales, y los que ese día no tienen turno no van)
   const tipos = useMemo(() => {
-    return tiposTodos.filter((t) => tipoDisponibleEn(t, fecha))
-  }, [tiposTodos, fecha])
-  useEffect(() => { if (tipos.length > 0 && !tipos.some((t) => t.value === tipo)) setTipo(tipos[0].value) }, [tipos]) // eslint-disable-line react-hooks/exhaustive-deps
+    const sin = sinTurno[conSedes ? sedeId : '*']?.[fecha] ?? []
+    return tiposTodos.filter((t) => tipoDisponibleEn(t, fecha) && !sin.includes(t.value))
+  }, [tiposTodos, fecha, sinTurno, conSedes, sedeId])
+  useEffect(() => {
+    // el tipo que traía el enlace se elige en cuanto haya un día que lo ofrezca
+    const pedido = tipoPedido.current
+    if (pedido && tipos.some((t) => t.value === pedido)) { tipoPedido.current = null; setTipo(pedido) }
+    else if (tipos.length > 0 && !tipos.some((t) => t.value === tipo)) setTipo(tipos[0].value)
+  }, [tipos, tipo])
   const ubicacionesDe = (id: string) => ubicacionesTodas.filter((u) => !conSedes || !u.sucursal_id || u.sucursal_id === id).map((u) => u.nombre)
   const ubicaciones = ubicacionesDe(sedeId)
   const puedeElegirDe = (id: string) => (conSedes ? !!sedes.find((s) => s.id === id && s.elegir_mesa && s.tiene_plano) : cfg.elegir_mesa)
@@ -121,7 +131,6 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
   const cualquiera = ofreceCualquiera && ubicacion === '*'
   const etiquetaCualquiera = cfg.texto_cualquier_ubicacion?.trim() || 'Cualquier ubicación disponible'
   const ubicTexto = (u: string | null) => (u === '*' ? etiquetaCualquiera : u)
-  const [tipo, setTipo] = useState(tiposTodos[0]?.value ?? 'comun')
   // promos del tipo elegido (módulo "Promos de reservas"): si el tipo tiene, hay que elegir una; y el código de campaña del enlace (?c=…)
   const [opcion, setOpcion] = useState('')
   const [campana, setCampana] = useState('')
@@ -135,7 +144,7 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
     const q = new URLSearchParams(window.location.search)
     setCampana(limpiarCampana(q.get('c')))
     turnoPedido.current = (q.get('turno') ?? '').trim().slice(0, 30) || null
-    const t = q.get('tipo'); if (t && tiposTodos.some((x) => x.value === t)) setTipo(t)   // enlace que ya trae el tipo de reserva elegido
+    const t = q.get('tipo'); if (t && tiposTodos.some((x) => x.value === t)) { tipoPedido.current = t; setTipo(t) }   // enlace que ya trae el tipo de reserva elegido
     // enlace de un show: ya trae la fecha (dentro de lo que se puede reservar) y la ubicación del show
     const f = q.get('fecha'); if (f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f >= hoy && f <= sumarDias(hoy, cfgBase.dias_adelante)) setFecha(f)
     const u = q.get('ubicacion'); const hit = u ? ubicaciones.find((x) => sinTildes(x) === sinTildes(u)) : null; if (hit && !automatica) setUbicacion(hit)
@@ -426,7 +435,7 @@ export default function ReservarPublico({ menus = [], sinWhatsappNegocio = false
           {showsDelDia.map((s) => <TarjetaShow key={s.id} show={s} aviso="Ese día hay show" />)}
           {ubicaciones.length > 0 && !automatica && <div><span className="label">Ubicación</span><div className="flex flex-wrap gap-2">{ubicaciones.map((u) => <button key={u} type="button" onClick={() => { setUbicacion(u); setSel([]); setModo(puedeElegir ? null : 'asesor') }} aria-pressed={ubicacion === u} className={chip(ubicacion === u)}>{u}</button>)}{ofreceCualquiera && <button type="button" onClick={() => { setUbicacion('*'); setSel([]); setModo('asesor') }} aria-pressed={cualquiera} className={chip(cualquiera)}>{etiquetaCualquiera}</button>}</div></div>}
           {tipos.length === 0 && <p role="status" className="rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{tr('Ese día no hay reservas disponibles por acá. Probá con otro día.')}</p>}
-          {tipos.length > 1 && <div><span className="label">Tipo de reserva</span><div className="flex flex-wrap gap-2">{tipos.map((t) => <button key={t.value} type="button" onClick={() => setTipo(t.value)} aria-pressed={tipo === t.value} className={chip(tipo === t.value)}>{t.label}</button>)}</div></div>}
+          {tipos.length > 1 && <div><span className="label">Tipo de reserva</span><div className="flex flex-wrap gap-2">{tipos.map((t) => <button key={t.value} type="button" onClick={() => { tipoPedido.current = null; setTipo(t.value) }} aria-pressed={tipo === t.value} className={chip(tipo === t.value)}>{t.label}</button>)}</div></div>}
           {(tipoSel?.descripcion || promos.length > 0) && (
             <div className="space-y-2" data-promos>
               {tipoSel?.descripcion && <p className="whitespace-pre-line rounded-md bg-rs-raised/50 px-3 py-2 text-sm text-rs-muted">{tipoSel.descripcion}</p>}
