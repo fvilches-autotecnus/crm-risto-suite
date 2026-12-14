@@ -23,6 +23,7 @@ import { labelCampana } from '@/lib/vouchers'
 import { hoyEn } from '@/lib/fechas'
 import { edadActual, proximoCumple, textoCumple, textoFaltan } from '@/lib/cumples'
 import { proximoPremio, textoRegla, textoVisitas, type ReglaFidelidad } from '@/lib/fidelidad'
+import TelefonoWA from '@/components/telefono-wa'
 
 export default async function ClienteDetalle({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getContexto()
@@ -98,7 +99,7 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
       <div className="card p-5">
         <div className="flex flex-wrap items-center gap-3"><h1 className="text-xl font-bold">{cliente.nombre}</h1>{ctx.puedeEscribir && <EditarNombreCliente id={cliente.id} nombre={cliente.nombre} conTexto />}</div>
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-          <div><dt className="card-title">Teléfono</dt><dd className="mt-1">{cliente.telefono ?? '—'}</dd></div>
+          <div><dt className="card-title">Teléfono</dt><dd className="mt-1"><TelefonoWA tel={cliente.telefono} /></dd></div>
           <div><dt className="card-title">Origen</dt><dd className="mt-1">{labelOrigen(cliente.canal_origen)}</dd></div>
           <div><dt className="card-title">Cliente desde</dt><dd className="mt-1">{fechaCorta(cliente.creado_en.slice(0, 10))}</dd></div>
         </dl>

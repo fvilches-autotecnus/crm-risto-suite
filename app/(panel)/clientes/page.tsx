@@ -15,6 +15,7 @@ import { ORIGENES, labelOrigen } from '@/lib/origen'
 import { getContexto } from '@/lib/context'
 import { fechaCorta, fechaHoraLarga } from '@/lib/fechas'
 import { numPagina, POR_PAGINA } from '@/lib/paginacion'
+import TelefonoWA from '@/components/telefono-wa'
 
 interface FilaCliente { id: string; nombre: string; telefono: string | null; canal_origen: string | null; ultima_interaccion: string | null; ultima_reserva: string | null; creado_en: string; chips: { etiquetas: { nombre: string } | null }[] }
 
@@ -208,7 +209,7 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
               return (
                 <tr key={c.id} className="reveal border-b border-rs-border/60 transition-colors last:border-0 hover:bg-rs-raised/50" style={{ ['--i' as string]: Math.min(i, 12) }}>
                   <td className="td font-medium"><Link href={`/clientes/${c.id}`} className="transition-colors hover:text-rs-lime">{c.nombre}</Link>{ctx.puedeEscribir && <EditarNombreCliente id={c.id} nombre={c.nombre} />}</td>
-                  <td className="td text-rs-muted">{c.telefono ?? '—'}</td>
+                  <td className="td text-rs-muted"><TelefonoWA tel={c.telefono} /></td>
                   <td className="td"><div className="flex flex-wrap gap-1">{(c.chips ?? []).slice(0, 3).map((x, k) => x.etiquetas && <Chip key={k} nombre={x.etiquetas.nombre} />)}{(c.chips ?? []).length > 3 && <span className="text-xs text-rs-muted">+{c.chips.length - 3}</span>}</div></td>
                   {conReservas && <td className="td">{r?.total ?? 0}</td>}
                   {conReservas && <td className="td text-rs-muted">{((sedeSel ? r?.ultima : c.ultima_reserva ?? r?.ultima)) ? fechaCorta((sedeSel ? r?.ultima : c.ultima_reserva ?? r?.ultima)!) : '—'}</td>}

@@ -13,6 +13,7 @@ import { fechaCorta, fechaHoraLarga } from '@/lib/fechas'
 import { labelCampana } from '@/lib/vouchers'
 import { useEffect } from 'react'
 import { useZona } from '@/components/zona'
+import TelefonoWA from '@/components/telefono-wa'
 
 export interface VoucherUI {
   id: string
@@ -116,7 +117,7 @@ export function ListaVouchers({ vouchers, hoy, puedeEscribir, puedeEliminar, ord
               <tr key={v.id} className="reveal border-b border-rs-border/60 transition-colors last:border-0 hover:bg-rs-raised/50" style={{ ['--i' as string]: Math.min(i, 12) }}>
                 <td className="td"><button onClick={() => copiar(v.codigo)} title="Copiar código" className="group inline-flex items-center gap-2 font-mono text-sm font-semibold text-rs-lime"><span>{v.codigo}</span><Copy size={12} className="opacity-0 transition group-hover:opacity-100" /></button></td>
                 <td className="td font-medium">{v.nombre ?? '—'}</td>
-                <td className="td text-rs-muted">{v.telefono ?? '—'}</td>
+                <td className="td text-rs-muted"><TelefonoWA tel={v.telefono} /></td>
                 <td className="td max-w-[180px] truncate text-rs-muted" title={v.beneficio ?? ''}>{v.beneficio ?? '—'}</td>
                 <td className="td text-rs-muted">{labelCampana(v.campana)}</td>
                 <td className="td text-rs-muted">{v.vence_el ? fechaCorta(v.vence_el) : 'Sin vencimiento'}</td>
@@ -135,7 +136,7 @@ export function ListaVouchers({ vouchers, hoy, puedeEscribir, puedeEliminar, ord
               <button onClick={() => copiar(v.codigo)} className="inline-flex items-center gap-2 font-mono font-semibold text-rs-lime">{v.codigo}<Copy size={12} /></button>
               <BadgeVoucher estado={v.estado} vencido={vencido(v)} />
             </div>
-            <p className="mt-2 text-sm">{v.nombre ?? 'Sin nombre'}{v.telefono ? <span className="text-rs-muted"> · {v.telefono}</span> : null}</p>
+            <p className="mt-2 text-sm">{v.nombre ?? 'Sin nombre'}{v.telefono ? <span className="text-rs-muted"> · <TelefonoWA tel={v.telefono} /></span> : null}</p>
             <p className="mt-1 text-sm text-rs-muted">{v.beneficio ?? '—'} · {labelCampana(v.campana)}{v.vence_el ? ` · vence ${fechaCorta(v.vence_el)}` : ''}</p>
             {puedeEscribir && <div className="mt-3 border-t border-rs-border/60 pt-3">{acciones(v)}</div>}
           </li>

@@ -6,7 +6,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import { ESTADOS, labelEstado, type EstadoReserva } from '@/lib/reservas'
 
 export const PUNTO_ESTADO: Record<string, string> = {
-  nueva: 'bg-rs-lav', confirmada: 'bg-rs-ok', pendiente_pago: 'bg-rs-warn', revisar_pago: 'bg-[#ffb86b]', no_show: 'bg-rs-muted', cancelada: 'bg-rs-danger',
+  nueva: 'bg-rs-lav', sin_revisar: 'bg-[#7dd3fc]', en_revision: 'bg-[#f0abfc]', confirmada: 'bg-rs-ok', pendiente_pago: 'bg-rs-warn', revisar_pago: 'bg-[#ffb86b]', no_show: 'bg-rs-muted', cancelada: 'bg-rs-danger',
 }
 
 /** Menú para cambiar el estado de una reserva a cualquiera de los estados disponibles. */

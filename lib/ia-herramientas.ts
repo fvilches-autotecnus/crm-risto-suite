@@ -74,7 +74,7 @@ export function herramientasDisponibles(ctx: Contexto): HerramientaIA[] {
     parametros: { type: 'object', required: ['desde', 'hasta'], properties: { ...esquemaPeriodo, dia_semana: diasSemana,
       agrupar_por: { type: 'string', enum: ['ninguno', 'dia_semana', 'hora', 'mes', 'ubicacion', 'tipo', 'estado', 'tamano_grupo'], description: 'Cómo desglosar el resultado.' },
       min_personas: { type: 'integer', description: 'Solo reservas de al menos esta cantidad de personas.' }, max_personas: { type: 'integer', description: 'Solo reservas de hasta esta cantidad de personas.' },
-      ubicacion: { type: 'string', description: 'Solo esta ubicación (por ejemplo SALON o TERRAZA).' }, estado: { type: 'string', enum: ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago', 'no_show', 'cancelada'], description: 'Solo este estado (si se omite: todas menos canceladas).' },
+      ubicacion: { type: 'string', description: 'Solo esta ubicación (por ejemplo SALON o TERRAZA).' }, estado: { type: 'string', enum: ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago', 'no_show', 'cancelada'], description: 'Solo este estado (si se omite: todas menos canceladas).' },
       incluir_canceladas: { type: 'boolean', description: 'Contar también las canceladas.' } } },
   })
   if (m.pedidos) h.push({

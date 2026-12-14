@@ -192,7 +192,7 @@ export default function SalonUI({ salones, mesas, reservas, duracion, fecha, hoy
 
   const mesaSel = mesas.find((m) => m.id === seleccion) ?? null
   const nombreMesa = useMemo(() => new Map(mesas.map((m) => [m.id, m.numero])), [mesas])
-  const activas = reservas.filter((r) => ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago'].includes(r.estado))
+  const activas = reservas.filter((r) => ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago'].includes(r.estado))
   const sinMesa = activas.filter((r) => r.mesas.length === 0 && !r.liberada_en).length
 
   const ejecutar = (fn: () => Promise<{ ok: boolean; error?: string }>, okTexto?: string) => start(async () => { const r = await fn(); if (!r.ok) toast({ tipo: 'error', texto: r.error ?? 'Error' }); else if (okTexto) toast({ texto: okTexto }) })
@@ -427,7 +427,7 @@ function ListaReservas({ reservas, nombreMesa, esHoy, puedeEscribir, pend, asign
   reservas: ReservaSalon[]; nombreMesa: Map<string, string>; esHoy: boolean; puedeEscribir: boolean; pend: boolean; asignandoId?: string
   onAsignar: (r: ReservaSalon) => void; onServicio: (id: string, paso: 'llego' | 'sentada' | 'liberada' | 'reabrir') => void
 }) {
-  const lista = reservas.filter((r) => ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago'].includes(r.estado)).sort((a, b) => (aMinutos(a.hora) ?? 9999) - (aMinutos(b.hora) ?? 9999) || a.numero - b.numero)
+  const lista = reservas.filter((r) => ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago'].includes(r.estado)).sort((a, b) => (aMinutos(a.hora) ?? 9999) - (aMinutos(b.hora) ?? 9999) || a.numero - b.numero)
   return (
     <section className="card p-4">
       <h2 className="card-title mb-2">Reservas del día · {lista.length}</h2>

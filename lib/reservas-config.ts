@@ -13,6 +13,8 @@ export const CONFIG_RESERVAS_DEFECTO: ConfigReservas = {
 /** Estados que pueden bloquear una mesa en el sitio de reservas. */
 export const ESTADOS_BLOQUEO = [
   { value: 'nueva', label: 'Nueva', ayuda: 'Cualquier solicitud ya registrada, aunque nadie la haya revisado.' },
+  { value: 'sin_revisar', label: 'Sin revisar', ayuda: 'Entró y todavía nadie la miró.' },
+  { value: 'en_revision', label: 'En revisión', ayuda: 'El equipo la está revisando (por ejemplo, pidiendo la seña).' },
   { value: 'confirmada', label: 'Confirmada', ayuda: 'El local la aceptó.' },
   { value: 'pendiente_pago', label: 'Pendiente de pago', ayuda: 'Se pidió seña y falta pagar.' },
   { value: 'revisar_pago', label: 'Revisar pago', ayuda: 'El cliente mandó el comprobante.' },

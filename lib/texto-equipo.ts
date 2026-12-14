@@ -2,12 +2,14 @@
 // Viaja como un campo más (`notificacion_equipo`) del webhook que el CRM manda a BotConversa / n8n. La base arma el mismo texto
 // para las reservas nuevas, modificadas y canceladas por el cliente (función app.texto_equipo): si se cambia acá, cambiarlo allá.
 
-export type EventoEquipo = 'nueva' | 'modificada' | 'cancelada_cliente' | 'confirmada' | 'pendiente_pago' | 'revisar_pago' | 'cancelada' | 'no_show'
+export type EventoEquipo = 'nueva' | 'modificada' | 'cancelada_cliente' | 'sin_revisar' | 'en_revision' | 'confirmada' | 'pendiente_pago' | 'revisar_pago' | 'cancelada' | 'no_show'
 
 const TITULOS: Record<EventoEquipo, [string, string]> = {
   nueva: ['🟢', 'NUEVA RESERVA'],
   modificada: ['🟡', 'RESERVA MODIFICADA'],
   cancelada_cliente: ['🔴', 'RESERVA CANCELADA POR EL CLIENTE'],
+  sin_revisar: ['🔵', 'RESERVA SIN REVISAR'],
+  en_revision: ['🟣', 'RESERVA EN REVISIÓN'],
   confirmada: ['✅', 'RESERVA CONFIRMADA'],
   pendiente_pago: ['💰', 'PENDIENTE DE PAGO'],
   revisar_pago: ['🧾', 'REVISAR PAGO'],
@@ -15,7 +17,7 @@ const TITULOS: Record<EventoEquipo, [string, string]> = {
   no_show: ['⚪', 'NO SE PRESENTÓ'],
 }
 const ESTADOS: Record<string, string> = {
-  nueva: 'Nueva · falta confirmar', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Revisar pago', cancelada: 'Cancelada', no_show: 'No se presentó',
+  nueva: 'Nueva · falta confirmar', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Revisar pago', sin_revisar: 'Sin revisar', en_revision: 'En revisión', cancelada: 'Cancelada', no_show: 'No se presentó',
 }
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 

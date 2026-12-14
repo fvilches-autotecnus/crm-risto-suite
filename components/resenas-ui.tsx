@@ -13,6 +13,7 @@ import { EstadoVacio, Spinner } from '@/components/ui'
 import { fechaCorta, fechaHoraLarga } from '@/lib/fechas'
 import { labelOrigen } from '@/lib/resenas'
 import { useZona } from '@/components/zona'
+import TelefonoWA from '@/components/telefono-wa'
 
 export interface ResenaUI {
   id: string
@@ -141,7 +142,7 @@ export function ListaResenas({ resenas, sedes, nombresSede, hoy, puedeEscribir, 
               <tr key={r.id} className="reveal border-b border-rs-border/60 align-top transition-colors last:border-0 hover:bg-rs-raised/50" style={{ ['--i' as string]: Math.min(i, 12) }}>
                 <td className="td whitespace-nowrap text-xs text-rs-muted">{fechaHoraLarga(r.creado_en, zona)}</td>
                 <td className="td whitespace-nowrap">{fechaCorta(r.fecha)}</td>
-                <td className="td">{nombre(r)}<div className="text-xs text-rs-muted">{r.telefono}</div></td>
+                <td className="td">{nombre(r)}<div className="text-xs text-rs-muted"><TelefonoWA tel={r.telefono} vacio={null} /></div></td>
                 {mostrarSede && <td className="td text-rs-muted">{r.sucursal_id ? nombresSede[r.sucursal_id] ?? '—' : '—'}</td>}
                 <td className="td"><Estrellas n={r.puntaje} />{r.datos_origen?.rango && <div className="mt-0.5 text-[11px] tabular-nums text-rs-muted">{r.datos_origen.rango} de 10</div>}</td>
                 <td className="td max-w-[320px] whitespace-pre-wrap text-rs-muted">{r.comentario ?? '—'}</td>

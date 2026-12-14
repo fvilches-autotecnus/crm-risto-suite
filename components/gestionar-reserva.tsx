@@ -22,7 +22,7 @@ export interface InfoReserva {
 
 const sumarDias = (iso: string, d: number) => new Date(new Date(iso + 'T12:00:00Z').getTime() + d * 86400000).toISOString().slice(0, 10)
 const MOTIVO: Record<string, string> = { completo: 'Completo', pasado: 'Ya pasó', bloqueado: 'Cerrado', fuera_de_rango: 'No disponible', corte: 'Cerrado' }
-const ESTADO: Record<string, string> = { nueva: 'Pendiente de confirmación', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Pago en revisión', cancelada: 'Cancelada', no_show: 'No asistió' }
+const ESTADO: Record<string, string> = { nueva: 'Pendiente de confirmación', sin_revisar: 'En revisión', en_revision: 'En revisión', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Pago en revisión', cancelada: 'Cancelada', no_show: 'No asistió' }
 
 /** Ver, cancelar o modificar una reserva desde su link. Pedirlo NO cambia nada: se arma un mensaje de WhatsApp y el cambio se aplica cuando llega desde el teléfono de la reserva. */
 export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo', ubicacionAutomatica = false }: { slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante; ubicacionAutomatica?: boolean }) {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { CalendarPlus, Check, Columns3, MapPin, MessageSquareText, Pencil, Phone, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
+import { CalendarPlus, Check, Columns3, MapPin, MessageSquareText, Pencil, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
 import { marcarLlego } from '@/app/(panel)/fidelidad-actions'
 import { cambiarEstadoReserva, consultarAforo, eliminarReserva, guardarReserva, mesasDeReserva, resolverAvisoSena, restaurarEstadoReserva, restaurarReserva, type ActionResult } from '@/app/(panel)/actions'
 import { useToast } from '@/components/feedback'
@@ -20,9 +20,12 @@ import { TIPOS_RESERVA, esEstadoAviso, numeroVisible, formatoMonto, labelEstado,
 import type { ChequeoAforo } from '@/lib/aforo'
 import { COLUMNAS_COOKIE, COLUMNAS_DEFECTO, COLUMNAS_OPCIONALES, type ColumnaClave } from '@/lib/columnas-reservas'
 import { useZona } from '@/components/zona'
+import TelefonoWA from '@/components/telefono-wa'
 
 const ESTADO_CLS: Record<string, string> = {
   nueva: 'bg-rs-lav/15 text-rs-lav',
+  sin_revisar: 'bg-[#7dd3fc]/15 text-[#7dd3fc]',
+  en_revision: 'bg-[#f0abfc]/15 text-[#f0abfc]',
   confirmada: 'bg-rs-ok/15 text-rs-ok',
   pendiente_pago: 'bg-rs-warn/15 text-rs-warn',
   revisar_pago: 'bg-[#ffb86b]/15 text-[#ffb86b]',
@@ -358,7 +361,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
               <tr key={r.id} className={'reveal group border-b border-rs-border/60 transition-colors last:border-0 hover:bg-rs-raised/50 ' + (ocupada === r.id ? 'opacity-60' : '')} style={{ ['--i' as string]: Math.min(i, 12) }}>
                 <td className="td font-semibold text-rs-lime">#{numeroVisible(r)}</td>
                 <td className="td"><span className="font-medium">{r.cliente_nombre ?? '—'}</span>{r.es_manual && <MarcaManual />}<DatosPromo r={r} />{!ver('observaciones') && nota(r) && <span className="mt-0.5 flex max-w-[260px] items-center gap-1 truncate text-[11px] italic leading-tight text-rs-muted/70" title={nota(r) ?? ''}><MessageSquareText size={10} className="shrink-0" /><span className="truncate">{nota(r)}</span></span>}</td>
-                {ver('telefono') && <td className="td text-rs-muted">{r.cliente_telefono ?? '—'}</td>}
+                {ver('telefono') && <td className="td text-rs-muted"><TelefonoWA tel={r.cliente_telefono} /></td>}
                 {mostrarSede && ver('sede') && <td className="td text-rs-muted">{r.sucursal_id ? op.nombresSede[r.sucursal_id] ?? '—' : '—'}</td>}
                 {ver('fecha') && <td className="td">{fechaCorta(r.fecha)}</td>}
                 {ver('hora') && <td className="td">{horaCorta(r.hora)}</td>}
@@ -389,7 +392,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-rs-muted">
               <span className="inline-flex items-center gap-1.5"><Users size={13} />{r.cantidad_personas ?? '—'} personas</span>
-              {r.cliente_telefono && <span className="inline-flex items-center gap-1.5"><Phone size={13} />{r.cliente_telefono}</span>}
+              {r.cliente_telefono && <TelefonoWA tel={r.cliente_telefono} />}
               {mostrarSede && r.sucursal_id && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{op.nombresSede[r.sucursal_id] ?? '—'}{r.ubicacion ? ` · ${r.ubicacion}` : ''}</span>}
               {(!mostrarSede || !r.sucursal_id) && r.ubicacion && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{r.ubicacion}</span>}
               <span>{labelTipo(r.tipo_reserva, op.tiposEtiquetas)}</span>

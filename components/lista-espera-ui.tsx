@@ -6,6 +6,7 @@ import { MessageCircle, Plus } from 'lucide-react'
 import { agregarEspera, avisarEspera, cambiarEspera, guardarConfigEspera, type Resultado } from '@/app/(panel)/lista-espera-actions'
 import { fechaLarga } from '@/lib/fechas'
 import { ESTADOS_ESPERA, linkEspera, mensajeEspera, type ConfigEspera, type EntradaEspera } from '@/lib/lista-espera'
+import TelefonoWA from '@/components/telefono-wa'
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
@@ -83,7 +84,7 @@ export default function ListaEsperaAdmin({ entradas, conLugar, config, hoy, ahor
                     </span>
                   </div>
                   <p className="text-xs text-rs-muted">
-                    {e.ubicacion ?? 'Cualquier ubicación'} · +{e.telefono}
+                    {e.ubicacion ?? 'Cualquier ubicación'} · <TelefonoWA tel={e.telefono} texto={`+${e.telefono}`} />
                     {e.estado === 'avisada' && e.vence_en ? ` · retenido${e.ubicacion_ofrecida ? ` en ${e.ubicacion_ofrecida}` : ''} hasta ${venceLocal(e.vence_en).slice(11)} h` : ''}
                     {e.nota ? ` · ${e.nota}` : ''}
                   </p>

@@ -10,6 +10,7 @@ import { EstadoVacio } from '@/components/ui'
 import { getContexto } from '@/lib/context'
 import { fechaCorta, fechaHoraLarga, hoyEn, horaCorta } from '@/lib/fechas'
 import { numPagina, paginar } from '@/lib/paginacion'
+import TelefonoWA from '@/components/telefono-wa'
 
 const ORDENES = [
   { value: 'alta_desc', label: 'Alta: más recientes primero' },
@@ -107,7 +108,7 @@ export default async function DerivadasPage({ searchParams }: { searchParams: Pr
                   <td className="td whitespace-nowrap">{d.fecha ? fechaCorta(d.fecha) : <span className="text-rs-muted">A coordinar</span>}</td>
                   <td className="td whitespace-nowrap text-rs-muted">{d.hora ? horaCorta(d.hora) : '—'}</td>
                   <td className="td tabular-nums">{d.cantidad_personas ?? '—'}</td>
-                  <td className="td whitespace-nowrap tabular-nums text-rs-muted">{d.derivada_a ? `+${d.derivada_a}` : '—'}</td>
+                  <td className="td whitespace-nowrap tabular-nums text-rs-muted"><TelefonoWA tel={d.derivada_a} texto={`+${d.derivada_a}`} /></td>
                   <td className="td max-w-[260px] whitespace-pre-wrap text-rs-muted">{d.observaciones ?? '—'}</td>
                 </tr>
               ))}

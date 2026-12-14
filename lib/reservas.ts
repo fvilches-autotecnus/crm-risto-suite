@@ -15,6 +15,8 @@ export const labelTipo = (v: string, etiquetas?: Record<string, string>) => etiq
 
 export const ESTADOS = [
   { value: 'nueva', label: 'Nueva' },
+  { value: 'sin_revisar', label: 'Sin revisar' },
+  { value: 'en_revision', label: 'En revisión' },
   { value: 'confirmada', label: 'Confirmada' },
   { value: 'pendiente_pago', label: 'Pendiente de pago' },
   { value: 'revisar_pago', label: 'Revisar pago' },
@@ -24,7 +26,7 @@ export const ESTADOS = [
 
 export type EstadoReserva = (typeof ESTADOS)[number]['value']
 /** Estados en los que la reserva ocupa lugar (cuenta para aforo y para "hoy"). */
-export const ESTADOS_OCUPAN: EstadoReserva[] = ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago']
+export const ESTADOS_OCUPAN: EstadoReserva[] = ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago']
 
 export const labelEstado = (v: string) => ESTADOS.find((e) => e.value === v)?.label ?? v
 
@@ -114,7 +116,7 @@ export const ocupaLugar = (r: Pick<Reserva, 'estado'>) => ESTADOS_OCUPAN.include
 /** Monto en pesos argentinos, sin decimales si es entero: "$ 5.000". */
 export const formatoMonto = (n: number) => '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
-/** Estados en los que se puede avisar al cliente por WhatsApp (nueva y revisar pago nunca se avisan). */
+/** Estados en los que se puede avisar al cliente por WhatsApp (nueva, sin revisar, en revisión y revisar pago nunca se avisan). */
 export const ESTADOS_AVISO = ['confirmada', 'pendiente_pago', 'no_show', 'cancelada'] as const
 export type EstadoAviso = (typeof ESTADOS_AVISO)[number]
 /** Lo que entienden hoy los workflows de aviso de los negocios. */

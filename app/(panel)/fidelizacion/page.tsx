@@ -11,6 +11,7 @@ import { getContexto } from '@/lib/context'
 import { fechaCorta, fechaHoraLarga, hoyEn } from '@/lib/fechas'
 import { CRITERIOS, proximoPremio, textoVisitas, type ClienteFidelidad, type ConfigFidelidad, type ReglaFidelidad } from '@/lib/fidelidad'
 import { numPagina, paginar } from '@/lib/paginacion'
+import TelefonoWA from '@/components/telefono-wa'
 
 const FILTROS = [{ v: 'todos', l: 'Todos' }, { v: 'cerca', l: 'A 1 visita de un premio' }, { v: 'premiados', l: 'Con premios recibidos' }]
 const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -113,7 +114,7 @@ export default async function FidelizacionPage({ searchParams }: { searchParams:
               <tbody>
                 {pg.items.map((c, i) => (
                   <tr key={c.cliente_id} className="reveal border-b border-rs-border/60 transition-colors last:border-0 hover:bg-rs-raised/50" style={{ ['--i' as string]: Math.min(i, 12) }}>
-                    <td className="td"><Link href={`/clientes/${c.cliente_id}`} className="font-medium transition-colors hover:text-rs-lime">{c.nombre}</Link><div className="text-xs text-rs-muted">{c.telefono ?? 'Sin teléfono'}</div></td>
+                    <td className="td"><Link href={`/clientes/${c.cliente_id}`} className="font-medium transition-colors hover:text-rs-lime">{c.nombre}</Link><div className="text-xs text-rs-muted"><TelefonoWA tel={c.telefono} vacio="Sin teléfono" /></div></td>
                     <td className="td whitespace-nowrap"><span className="font-semibold tabular-nums">{c.visitas}</span> {c.total !== c.visitas && <span className="text-xs text-rs-muted">({c.total} en total)</span>}</td>
                     <td className="td whitespace-nowrap text-rs-muted">{c.ultima ? fechaCorta(c.ultima) : '—'}</td>
                     <td className="td">{c.prox ? <span className={c.prox.faltan === 1 ? 'font-semibold text-rs-lime' : ''}>{c.prox.faltan === 1 ? 'Le falta 1 visita' : `Le faltan ${c.prox.faltan} visitas`}</span> : <span className="text-rs-muted">—</span>}{c.prox && <div className="text-xs text-rs-muted">{c.prox.regla.beneficio}</div>}</td>

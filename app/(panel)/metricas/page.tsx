@@ -16,8 +16,9 @@ import { cargarPedidos, cargarReservas, diasEntre } from '@/lib/metricas-datos'
 import { cargarPrediccion } from '@/lib/prediccion-datos'
 import { dinero, labelEstadoPedido, labelPago, labelTipo } from '@/lib/pedidos'
 import { labelEstado } from '@/lib/reservas'
+import TelefonoWA from '@/components/telefono-wa'
 
-const COLOR_ESTADO: Record<string, string> = { nueva: '#a5b4fc', confirmada: '#5ecc6e', pendiente_pago: '#f5b942', revisar_pago: '#ffb86b', cancelada: '#f0706b', no_show: '#7a9050' }
+const COLOR_ESTADO: Record<string, string> = { nueva: '#a5b4fc', sin_revisar: '#7dd3fc', en_revision: '#f0abfc', confirmada: '#5ecc6e', pendiente_pago: '#f5b942', revisar_pago: '#ffb86b', cancelada: '#f0706b', no_show: '#7a9050' }
 const DIAS_VALIDOS = [7, 14, 30, 90, 180]
 
 type Medida = 'ambas' | 'reservas' | 'personas'   // qué se grafica en Reservas: las dos cosas juntas, solo reservas o solo personas
@@ -268,8 +269,8 @@ async function MetricasDePedidos({ p }: { p: Periodo }) {
                 {m.topClientes.map((c) => (
                   <li key={c.clave} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                     {c.cliente_id
-                      ? <Link href={`/clientes/${c.cliente_id}`} className="min-w-0 truncate font-medium transition-colors hover:text-rs-lime">{c.nombre || 'Cliente'}<span className="ml-2 text-xs font-normal text-rs-muted">{c.telefono}</span></Link>
-                      : <span className="min-w-0 truncate font-medium">{c.nombre || 'Cliente'}<span className="ml-2 text-xs font-normal text-rs-muted">{c.telefono}</span></span>}
+                      ? <span className="min-w-0 truncate"><Link href={`/clientes/${c.cliente_id}`} className="font-medium transition-colors hover:text-rs-lime">{c.nombre || 'Cliente'}</Link><span className="ml-2 text-xs font-normal text-rs-muted"><TelefonoWA tel={c.telefono} vacio={null} /></span></span>
+                      : <span className="min-w-0 truncate font-medium">{c.nombre || 'Cliente'}<span className="ml-2 text-xs font-normal text-rs-muted"><TelefonoWA tel={c.telefono} vacio={null} /></span></span>}
                     <span className="shrink-0 tabular-nums"><span className="font-semibold">{c.pedidos}</span> <span className="text-xs text-rs-muted">pedidos · {dinero(c.gastado)} · último {fechaCorta(c.ultima)}</span></span>
                   </li>
                 ))}

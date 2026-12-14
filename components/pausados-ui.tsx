@@ -11,6 +11,7 @@ import { EstadoVacio, Spinner } from '@/components/ui'
 import { fechaHoraLarga } from '@/lib/fechas'
 import { dentroDe, hace, labelMotivoPausa, motivoValido } from '@/lib/pausas'
 import { useZona } from '@/components/zona'
+import TelefonoWA from '@/components/telefono-wa'
 
 export interface PausadoUI {
   id: string
@@ -64,7 +65,7 @@ export function ListaPausados({ chats, ahora, hayVarias, orden }: { chats: Pausa
             {chats.map((c, i) => (
               <tr key={c.id} className="reveal border-b border-rs-border/60 transition-colors last:border-0 hover:bg-rs-raised/50" style={{ ['--i' as string]: Math.min(i, 12) }}>
                 <td className="td font-medium">{c.nombre ?? 'Sin nombre'}</td>
-                <td className="td text-rs-muted">{c.telefono}</td>
+                <td className="td text-rs-muted"><TelefonoWA tel={c.telefono} /></td>
                 {hayVarias && <td className="td text-rs-muted">{c.sede ?? '—'}</td>}
                 <td className="td"><BadgeMotivo motivo={c.motivo_pausa} /></td>
                 <td className="td whitespace-nowrap text-sm"><span title={c.pausado_en ? fechaHoraLarga(c.pausado_en, zona) : ''}>{hace(c.pausado_en, ahora)}</span>{c.pausado_en && <span className="ml-2 text-xs text-rs-muted">{fechaHoraLarga(c.pausado_en, zona)}</span>}</td>
@@ -79,7 +80,7 @@ export function ListaPausados({ chats, ahora, hayVarias, orden }: { chats: Pausa
         {chats.map((c, i) => (
           <li key={c.id} className="reveal card p-4" style={{ ['--i' as string]: Math.min(i, 8) }}>
             <div className="flex items-start justify-between gap-3"><span className="font-medium">{c.nombre ?? 'Sin nombre'}</span><BadgeMotivo motivo={c.motivo_pausa} /></div>
-            <p className="mt-1 text-sm text-rs-muted">{c.telefono}{hayVarias && c.sede ? ` · ${c.sede}` : ''}</p>
+            <p className="mt-1 text-sm text-rs-muted"><TelefonoWA tel={c.telefono} />{hayVarias && c.sede ? ` · ${c.sede}` : ''}</p>
             <p className="mt-1 text-xs text-rs-muted">Pausado {hace(c.pausado_en, ahora)}{c.pausado_en ? ` · ${fechaHoraLarga(c.pausado_en, zona)}` : ''}</p>
             <p className="mt-0.5 text-xs">{c.reactivar_en ? <span className="text-rs-ok">Se reactiva {dentroDe(c.reactivar_en, ahora)}</span> : <span className="text-rs-muted">Se reactiva a mano</span>}</p>
             <div className="mt-3 border-t border-rs-border/60 pt-3 text-right">{boton(c)}</div>

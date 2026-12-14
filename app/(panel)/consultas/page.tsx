@@ -14,6 +14,7 @@ import { leerRango, rotuloRango } from '@/lib/periodo'
 import { numPagina, paginar } from '@/lib/paginacion'
 import ConsultaAcciones from './acciones'
 import { resumirConsultas } from '../ia-actions'
+import TelefonoWA from '@/components/telefono-wa'
 
 const ESTADOS = [{ v: 'todas', l: 'Todas' }, { v: 'pendiente', l: 'Pendientes' }, { v: 'resuelta', l: 'Resueltas' }]
 const TIPOS = [{ v: 'todos', l: 'Todos' }, { v: 'consulta', l: 'Consultas' }, { v: 'reclamo', l: 'Reclamos' }]
@@ -73,7 +74,7 @@ export default async function ConsultasYReclamosPage({ searchParams }: { searchP
   }
   const badge = (t: string) => <span className={'badge ' + (t === 'reclamo' ? 'bg-rs-danger/15 text-rs-danger' : 'bg-rs-lav/15 text-rs-lav')}>{t === 'reclamo' ? 'Reclamo' : 'Consulta'}</span>
   const estadoBadge = (e: string) => <span className={'badge ' + (e === 'resuelta' ? 'bg-rs-ok/15 text-rs-ok' : 'bg-rs-warn/15 text-rs-warn')}><span className={'h-1.5 w-1.5 rounded-full ' + (e === 'resuelta' ? 'bg-rs-ok' : 'bg-rs-warn')} />{e === 'resuelta' ? 'Resuelta' : 'Pendiente'}</span>
-  const telefono = (t: string | null) => (t ? (ctx.modulosActivos.conversaciones ? <Link href={`/conversaciones?tel=${t}`} className="font-semibold text-rs-lime hover:underline">{t}</Link> : <span className="text-rs-muted">{t}</span>) : <span className="text-rs-muted">Sin teléfono</span>)
+  const telefono = (t: string | null) => (t ? <span className="inline-flex items-center gap-2"><TelefonoWA tel={t} className="font-semibold text-rs-lime" />{ctx.modulosActivos.conversaciones && <Link href={`/conversaciones?tel=${t}`} className="text-xs text-rs-muted hover:underline">ver chat</Link>}</span> : <span className="text-rs-muted">Sin teléfono</span>)
 
   return (
     <div className="space-y-5">

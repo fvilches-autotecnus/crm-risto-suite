@@ -4,6 +4,7 @@ import { MessagesSquare } from 'lucide-react'
 import { EstadoVacio } from '@/components/ui'
 import { getContexto } from '@/lib/context'
 import { fechaHoraCorta } from '@/lib/fechas'
+import TelefonoWA from '@/components/telefono-wa'
 
 const AUTOR: Record<string, string> = { cliente: 'Cliente', bot: 'Bot', humano: 'Equipo' }
 
@@ -53,7 +54,7 @@ export default async function ConversacionesPage({ searchParams }: { searchParam
             <header className="border-b border-rs-border px-5 py-3">
               <div className="font-semibold">{sesion?.nombre_whatsapp || activo}</div>
               <div className="text-xs text-rs-muted">
-                {activo}{sesion && sesion.estado_bot !== 'activo' ? ` · Bot pausado${sesion.motivo_pausa ? ` (${sesion.motivo_pausa})` : ''}` : ' · Bot activo'}
+                <TelefonoWA tel={activo} />{sesion && sesion.estado_bot !== 'activo' ? ` · Bot pausado${sesion.motivo_pausa ? ` (${sesion.motivo_pausa})` : ''}` : ' · Bot activo'}
               </div>
             </header>
             <div className="flex-1 space-y-2 overflow-y-auto p-5">

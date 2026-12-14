@@ -7,6 +7,7 @@ import { EstadoVacio } from '@/components/ui'
 import { cargarChatsCampanas, filtrarChats, FILTROS_CHAT, textoEntrante, type Burbuja, type ChatResumen, type EstadoEntrega, type FiltroChat } from '@/lib/chats-campanas'
 import { getContexto } from '@/lib/context'
 import { fechaHoraCorta } from '@/lib/fechas'
+import TelefonoWA from '@/components/telefono-wa'
 
 const DIAS = [7, 14, 30, 90]
 
@@ -84,7 +85,7 @@ export default async function InteraccionesPage({ searchParams }: { searchParams
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-rs-border px-5 py-3">
                 <div>
                   <div className="font-semibold">{activo.clienteId ? <Link href={`/clientes/${activo.clienteId}`} className="hover:text-rs-lime">{activo.nombre ?? activo.telefono}</Link> : (activo.nombre ?? activo.telefono)}</div>
-                  <div className="text-xs text-rs-muted">+{activo.telefono.replace(/\D/g, '')} · {activo.envios} {activo.envios === 1 ? 'envío' : 'envíos'} de campaña · {activo.entrantes} {activo.entrantes === 1 ? 'mensaje' : 'mensajes'} del cliente{activo.automaticas > 0 ? ` · ${activo.automaticas} ${activo.automaticas === 1 ? 'respuesta automática' : 'respuestas automáticas'}` : ''}</div>
+                  <div className="text-xs text-rs-muted"><TelefonoWA tel={activo.telefono} texto={`+${activo.telefono.replace(/\D/g, '')}`} /> · {activo.envios} {activo.envios === 1 ? 'envío' : 'envíos'} de campaña · {activo.entrantes} {activo.entrantes === 1 ? 'mensaje' : 'mensajes'} del cliente{activo.automaticas > 0 ? ` · ${activo.automaticas} ${activo.automaticas === 1 ? 'respuesta automática' : 'respuestas automáticas'}` : ''}</div>
                 </div>
                 {activo.respondio ? <span className="badge bg-rs-lav/15 text-rs-lav">Respondió</span> : null}
               </header>

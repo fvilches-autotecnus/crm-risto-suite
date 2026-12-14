@@ -40,7 +40,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const [{ data: rango }, { data: delDia }, { count: pendientes }, { data: bloqueos }, { count: consultas }, reglasTodas, { count: cumplesHoy }] = await Promise.all([
     porSede(supabase.from('reservas').select('fecha, estado, cantidad_personas').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', semanaAnt).lte('fecha', finSemana)),
     porSede(supabase.from('reservas').select(RESERVA_COLS).eq('negocio_id', negocio.id).is('eliminado_en', null).eq('fecha', dia).order('hora')),
-    porSede(supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('negocio_id', negocio.id).is('eliminado_en', null).eq('estado', 'nueva').or(`fecha.gte.${hoy},fecha.is.null`)),
+    porSede(supabase.from('reservas').select('id', { count: 'exact', head: true }).eq('negocio_id', negocio.id).is('eliminado_en', null).in('estado', ['nueva', 'sin_revisar', 'en_revision']).or(`fecha.gte.${hoy},fecha.is.null`)),
     (() => {
       // los bloqueos que rigen ese día: de un solo día, con rango o sin fin
       const q = supabase.from('fechas_bloqueadas_reservas').select('id, hora_desde, hora_hasta, motivo, ubicaciones').eq('negocio_id', negocio.id).lte('fecha', dia).or(`sin_fin.eq.true,fecha_hasta.gte.${dia},and(fecha_hasta.is.null,fecha.eq.${dia})`)
@@ -82,7 +82,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     const pct = Math.round((f.usado / f.maximo) * 100)
     if (pct >= alertaAforo) alertas.push({ tono: 'danger', texto: `Aforo ${f.etiqueta}: ${pct}% (${f.usado} de ${f.maximo} personas)` })
   }
-  const sinConfirmar = reservasDia.filter((r) => r.estado === 'nueva').length
+  const sinConfirmar = reservasDia.filter((r) => ['nueva', 'sin_revisar', 'en_revision'].includes(r.estado)).length
   if (sinConfirmar) alertas.push({ tono: 'warn', texto: `${sinConfirmar} reserva${sinConfirmar > 1 ? 's' : ''} de este día sin confirmar` })
   if (dia === hoy && cumplesHoy) alertas.push({ tono: 'warn', texto: `${cumplesHoy} cumpleaños hoy — mirá la pestaña Cumpleaños para asignar el regalo` })
   if (consultas) alertas.push({ tono: 'warn', texto: `${consultas} consulta${consultas > 1 ? 's' : ''} pendiente${consultas > 1 ? 's' : ''} de respuesta` })

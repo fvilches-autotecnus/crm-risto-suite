@@ -14,6 +14,7 @@ import { EstadoVacio, Spinner } from '@/components/ui'
 import { ESTADOS_CAMPANA, MODOS_CAMPANA, TIPOS_CAMPANA, labelEstadoCampana, labelModoCampana, labelTipoCampana, pct, type Campana, type Envio, type Interaccion, type ResumenCampana, type ResumenInteracciones } from '@/lib/campanas'
 import { fechaHoraLarga } from '@/lib/fechas'
 import { useZona } from '@/components/zona'
+import TelefonoWA from '@/components/telefono-wa'
 
 // ---------------------------------------------------------------------------
 // Insignias
@@ -265,7 +266,7 @@ export function ListaEnvios({ envios, interacciones, editable, puedeEliminar }: 
               <tr key={e.id} className="reveal border-b border-rs-border/60 last:border-0 hover:bg-rs-raised/50" style={{ ['--i' as string]: Math.min(i, 12) }}>
                 <td className="td whitespace-nowrap text-xs text-rs-muted">{fechaHoraLarga(e.enviado_en, zona)}</td>
                 <td className="td">{cliente(e)}</td>
-                <td className="td text-rs-muted">{e.telefono ?? '—'}</td>
+                <td className="td text-rs-muted"><TelefonoWA tel={e.telefono} /></td>
                 <td className="td">{entrega(e)}</td>
                 <td className="td max-w-[260px] truncate text-rs-muted" title={e.detalle ?? ''}>{e.detalle ?? '—'}</td>
                 {mostrarAcciones && <td className="td text-right"><button disabled={pending} onClick={() => borrar(e)} aria-label="Eliminar envío" className="btn btn-sm btn-danger"><Trash2 size={13} /></button></td>}
@@ -278,7 +279,7 @@ export function ListaEnvios({ envios, interacciones, editable, puedeEliminar }: 
         {envios.map((e, i) => (
           <li key={e.id} className="reveal card p-4" style={{ ['--i' as string]: Math.min(i, 8) }}>
             <div className="flex items-start justify-between gap-3">{cliente(e)}<span className="text-xs text-rs-muted">{fechaHoraLarga(e.enviado_en, zona)}</span></div>
-            <p className="mt-1 text-sm text-rs-muted">{e.telefono ?? 'Sin teléfono'}</p>
+            <p className="mt-1 text-sm text-rs-muted"><TelefonoWA tel={e.telefono} vacio="Sin teléfono" /></p>
             <div className="mt-2">{entrega(e)}</div>
             {e.detalle && <p className="mt-1 text-xs text-rs-muted">{e.detalle}</p>}
             {mostrarAcciones && <div className="mt-3 border-t border-rs-border/60 pt-3 text-right"><button disabled={pending} onClick={() => borrar(e)} className="btn btn-sm btn-danger"><Trash2 size={13} />Eliminar</button></div>}

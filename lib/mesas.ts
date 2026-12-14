@@ -28,7 +28,7 @@ export const deMinutos = (min: number) => `${String(Math.floor(min / 60) % 24).p
 export const seSuperponen = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
-const ACTIVAS = ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago']
+const ACTIVAS = ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago']
 
 /** "2–4" (o solo "4" cuando no hay mínimo). */
 export const rangoCapacidad = (m: Pick<Mesa, 'capacidad' | 'capacidad_min'>) => ((m.capacidad_min ?? 1) > 1 ? `${m.capacidad_min}–${m.capacidad}` : `${m.capacidad}`)

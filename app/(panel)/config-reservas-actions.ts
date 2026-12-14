@@ -66,7 +66,7 @@ export async function guardarParametrosReservas(_prev: ActionResult | null, fd: 
     turnos.push({ nombre: nombres[i], hora: horas[i] })
   }
   if (turnos.length > 6) return fail('Hasta 6 turnos')
-  const estados = fd.getAll('estados_bloquean').map(String).filter((e) => ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago'].includes(e))
+  const estados = fd.getAll('estados_bloquean').map(String).filter((e) => ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago'].includes(e))
   if (estados.length === 0) return fail('Elegí al menos un estado que bloquee la mesa')
   const { error } = await ctx.supabase.from('reservas_config').upsert({ negocio_id: ctx.negocio.id, alerta_aforo_pct: alerta, turnos, estados_bloquean: estados })
   if (error) return fail('No se pudieron guardar los parámetros')

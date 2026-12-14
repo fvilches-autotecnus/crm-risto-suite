@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
-import { Check, ExternalLink, MessageCircle, Phone, Plus, Power, Printer, Settings, ShoppingBag, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, MessageCircle, Plus, Power, Printer, Settings, ShoppingBag, Trash2, X } from 'lucide-react'
 import { alternarRecibePedidos, cambiarEstadoPedido, crearPedidoManual, eliminarPedido } from '@/app/(panel)/pedidos-actions'
 import { useImpresora } from '@/components/comandera-auto'
 import { pedidoADatosTicket } from '@/lib/comandera'
@@ -16,6 +16,7 @@ import Modal from '@/components/modal'
 import { EstadoVacio, Spinner } from '@/components/ui'
 import { useAccionFormulario } from '@/components/use-accion-formulario'
 import { costoEnvioFinal } from '@/lib/pedidos-horarios'
+import TelefonoWA from '@/components/telefono-wa'
 import {
   ESTADOS_PEDIDO, dinero, labelEntrega, labelPago, linkWhatsApp, mensajeWhatsApp, siguientePaso,
   type ConfigPedidos, type Pedido,
@@ -141,7 +142,7 @@ export function ListaPedidos({ pedidos, negocio, tiempo, puedeEscribir, puedeEli
               <div className="text-sm">
                 <p className="font-semibold">{p.nombre}</p>
                 <p className="flex flex-wrap items-center gap-x-3 text-rs-muted">
-                  {p.telefono && <span className="inline-flex items-center gap-1"><Phone size={12} />{p.telefono}</span>}
+                  {p.telefono && <TelefonoWA tel={p.telefono} />}
                   {p.direccion && <span>📍 {p.direccion}</span>}
                 </p>
               </div>

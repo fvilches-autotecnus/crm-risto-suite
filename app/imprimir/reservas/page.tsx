@@ -15,7 +15,7 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
   if (!ctx.modulosActivos.reservas) notFound()
   const sp = await searchParams
   const fecha = sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : hoyEn(ctx.negocio.zona_horaria)
-  let q = ctx.supabase.from('reservas').select(RESERVA_COLS).eq('negocio_id', ctx.negocio.id).is('eliminado_en', null).eq('fecha', fecha).in('estado', ['nueva', 'confirmada', 'pendiente_pago', 'revisar_pago'])
+  let q = ctx.supabase.from('reservas').select(RESERVA_COLS).eq('negocio_id', ctx.negocio.id).is('eliminado_en', null).eq('fecha', fecha).in('estado', ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago'])
   if (ctx.sede) q = q.eq('sucursal_id', ctx.sede.id)
   const { data } = await q.order('hora', { ascending: true, nullsFirst: false }).limit(2000)
   const reservas = ((data ?? []) as Reserva[]).sort((a, b) => (a.hora ?? '99:99').localeCompare(b.hora ?? '99:99') || (a.ubicacion ?? '').localeCompare(b.ubicacion ?? '') || (a.cliente_nombre ?? '').localeCompare(b.cliente_nombre ?? ''))
@@ -27,7 +27,7 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
   const porUbicacion = new Map<string, { reservas: number; personas: number }>()
   for (const r of reservas) { const k = r.ubicacion ?? 'Sin ubicación'; const v = porUbicacion.get(k) ?? { reservas: 0, personas: 0 }; porUbicacion.set(k, { reservas: v.reservas + 1, personas: v.personas + (r.cantidad_personas ?? 0) }) }
   const sinMesa = ctx.modulosActivos.mesas ? reservas.filter((r) => !mesas[r.id]).length : 0
-  const estadoCorto: Record<string, string> = { nueva: 'Sin confirmar', confirmada: 'Confirmada', pendiente_pago: 'Falta pago', revisar_pago: 'Revisar pago' }
+  const estadoCorto: Record<string, string> = { nueva: 'Sin confirmar', sin_revisar: 'Sin revisar', en_revision: 'En revisión', confirmada: 'Confirmada', pendiente_pago: 'Falta pago', revisar_pago: 'Revisar pago' }
   const horas = [...new Set(reservas.map((r) => (r.hora ? r.hora.slice(0, 5) : 'Sin hora')))]
 
   return (
