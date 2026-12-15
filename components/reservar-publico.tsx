@@ -31,7 +31,7 @@ import AnotarseEspera from '@/components/espera-anotarse'
 type Cfg = Props['cfg']
 interface AvisoCierre { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }
 interface Props {
-  slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; /** Solo en un sitio de una sede: las otras sedes del grupo y su sitio (el paso 1 las ofrece, con la sede actual ya elegida). */ hermanas?: { nombre: string; url: string; direccion?: string }[]; /** Paso "¿En qué sede?" en versión discreta (en vez de tarjetas). */ selectorSutil?: boolean; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
+  slug: string; nombre: string; ubicaciones: { nombre: string; sucursal_id: string | null }[]; sedes: SedeWeb[]; tipos: TipoWeb[]; shows?: ShowWeb[]; cerrados: Record<string, string[]>; /** Motivos de bloqueos que el local eligió mostrar, por sede ('*' si no hay sedes). */ avisos?: Record<string, AvisoCierre[]>; porSede?: Record<string, { cfg: Partial<Cfg>; tipos: TipoWeb[] }>; /** Sedes con sitio propio: al elegirlas, el cliente pasa a esa dirección (por id de sede). */ redirecciones?: Record<string, string>; /** Solo en un sitio de una sede: las otras sedes del grupo y su sitio (el paso 1 las ofrece, con la sede actual ya elegida). */ hermanas?: { nombre: string; url: string; direccion?: string; maps_url?: string; propia?: boolean }[]; /** Paso "¿En qué sede?" en versión discreta (en vez de tarjetas). */ selectorSutil?: boolean; marca?: Marca; logoRisto?: string; tituloSitio?: string | null; subtituloSitio?: string | null
   cfg: CfgSitio; hoy: string; whatsapp: string
   /** Menús de grupo que se ofrecen (solo si cfg.menu_grupo_desde está fijado). */
   menus?: MenuGrupoWeb[]
@@ -97,7 +97,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
   const [sedeId, setSedeId] = useState(sedes.length === 1 ? sedes[0].id : '')
   const sede = sedes.find((s) => s.id === sedeId) ?? null
   const listo = !conSedes || !!sede
-  const conPasoSede = (conSedes && sedes.length > 1) || (sedes.length === 1 && hermanas.length > 0)   // hay un paso "¿En qué sede?" antes de "¿Cuándo y cuántos?"
+  const conPasoSede = (conSedes && sedes.length > 1) || (sedes.length === 1 && hermanas.length > 0) || (!conSedes && hermanas.some((h) => h.propia))   // hay un paso "¿En qué sede?" antes de "¿Cuándo y cuántos?"
   // lo propio de la sede elegida (reglas, textos, tipos de reserva) pisa lo del negocio
   const cfg = useMemo<Cfg>(() => ({ ...cfgBase, ...(conSedes ? porSede[sedeId]?.cfg ?? {} : {}) }), [cfgBase, porSede, conSedes, sedeId])
   const tiposTodos = (conSedes ? porSede[sedeId]?.tipos : undefined) ?? tiposBase
@@ -423,6 +423,12 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
           <SelectorSedeSutil titulo="1 · ¿En qué sede?"
             items={[...hermanas.map((h) => { const url = new URL(h.url); if (campana && !url.searchParams.has('c')) url.searchParams.set('c', campana); return { key: h.nombre, nombre: h.nombre, activa: false, href: url.toString(), direccion: h.direccion } }),
               { key: sedes[0].id, nombre: sedes[0].nombre, activa: true, fija: true, direccion: sedes[0].direccion, maps_url: sedes[0].maps_url, mensaje: sedes[0].mensaje, nota: sedes[0].elegir_mesa && sedes[0].tiene_plano ? tr('Podés elegir tu mesa en el plano') : null }]} />
+        )}
+
+        {/* 0. sede (negocio sin sedes que comparte sitio con otros, como Cosme Alberdi y Cosme Río): mismo paso 1, con este negocio ya elegido; los otros llevan a su sitio */}
+        {!conSedes && hermanas.some((h) => h.propia) && (
+          <SelectorSedeSutil titulo="1 · ¿En qué sede?"
+            items={hermanas.map((h) => { if (h.propia) return { key: h.nombre, nombre: h.nombre, activa: true, fija: true, direccion: h.direccion, maps_url: h.maps_url }; const url = new URL(h.url); if (campana && !url.searchParams.has('c')) url.searchParams.set('c', campana); return { key: h.nombre, nombre: h.nombre, activa: false, href: url.toString(), direccion: h.direccion } })} />
         )}
 
         {/* 1. cuándo y cuántos */}

@@ -110,7 +110,22 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
     }
   }
   // Sitio de UNA sola sede: puede ofrecer las otras sedes del grupo (config de la sede: `sedes_hermanas` = [{ nombre, url }]) para pasar a su sitio
-  const hermanas: { nombre: string; url: string; direccion?: string }[] = []
+  const hermanas: { nombre: string; url: string; direccion?: string; maps_url?: string; propia?: boolean }[] = []
+  // Negocios sin sedes que comparten sitio con otros (Cosme Alberdi / Cosme Río): `negocios.modulos.sitio_sedes` = [{ nombre, propia?: true, url?, direccion?, maps_url? }] en el orden en que se muestran; la propia queda marcada y las otras llevan a su sitio
+  if (!sitio.sedeFija && !tieneSedes) {
+    const lista = (negocio.modulos as { sitio_sedes?: unknown } | null)?.sitio_sedes
+    if (Array.isArray(lista) && lista.length >= 2 && lista.length <= 5) {
+      const https = (v: unknown) => { try { return typeof v === 'string' && new URL(v).protocol === 'https:' } catch { return false } }
+      const candidatas: typeof hermanas = []
+      for (const h of lista as { nombre?: unknown; url?: unknown; direccion?: unknown; maps_url?: unknown; propia?: unknown }[]) {
+        if (typeof h?.nombre !== 'string' || h.nombre.length > 40) continue
+        const direccion = typeof h.direccion === 'string' && h.direccion.length <= 120 ? h.direccion : undefined
+        if (h.propia === true) { candidatas.push({ nombre: h.nombre, url: '', propia: true, ...(direccion ? { direccion } : {}), ...(https(h.maps_url) ? { maps_url: h.maps_url as string } : {}) }); continue }
+        try { const u = new URL(String(h.url)); if (u.protocol === 'https:' && HOSTS_REDIRECCION.has(u.host)) candidatas.push({ nombre: h.nombre, url: u.toString(), ...(direccion ? { direccion } : {}) }) } catch { /* dirección inválida: se ignora */ }
+      }
+      if (candidatas.length >= 2 && candidatas.filter((h) => h.propia).length === 1) hermanas.push(...candidatas)
+    }
+  }
   if (sitio.sedeFija) {
     const lista = ((cfgSedes ?? []) as { sucursal_id: string; web: Record<string, unknown> | null }[]).find((c) => c.sucursal_id === sitio.sedeFija!.id)?.web?.sedes_hermanas
     if (Array.isArray(lista)) {
