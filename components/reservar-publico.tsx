@@ -25,7 +25,7 @@ import { traducir, type Variante } from '@/lib/idioma'
 import { conCodigo, type CodigoError } from '@/lib/codigos-error'
 import { tipoDisponibleEn } from '@/lib/tipos-disponibilidad'
 import AvisoLluvia from '@/components/aviso-lluvia'
-import { consultarHorarios, consultarPlano, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type MenuGrupoWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
+import { consultarHorarios, consultarPlano, consultarUbicacionesCompletas, crearReservaPublica, type DatosReservaWeb, type MesaWeb, type MenuGrupoWeb, type PromoWeb, type ResultadoReserva, type SalonWeb, type SedeWeb, type SlotWeb, type TipoWeb } from '@/app/reservar/[slug]/actions'
 import AnotarseEspera from '@/components/espera-anotarse'
 
 type Cfg = Props['cfg']
@@ -147,7 +147,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
     const t = q.get('tipo'); if (t && tiposTodos.some((x) => x.value === t)) { tipoPedido.current = t; setTipo(t) }   // enlace que ya trae el tipo de reserva elegido
     // enlace de un show: ya trae la fecha (dentro de lo que se puede reservar) y la ubicación del show
     const f = q.get('fecha'); if (f && /^\d{4}-\d{2}-\d{2}$/.test(f) && f >= hoy && f <= sumarDias(hoy, cfgBase.dias_adelante)) setFecha(f)
-    const u = q.get('ubicacion'); const hit = u ? ubicaciones.find((x) => sinTildes(x) === sinTildes(u)) : null; if (hit && !automatica) setUbicacion(hit)
+    const u = q.get('ubicacion'); const hit = u ? ubicaciones.find((x) => sinTildes(x) === sinTildes(u)) : null; if (hit && !automatica) { setUbicacion(hit); ubicDeEnlace.current = true }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [slots, setSlots] = useState<SlotWeb[] | null>(null)
   const [turnos, setTurnos] = useState<TurnoPublico[]>([])
@@ -179,6 +179,8 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
   const [noAbrioWA, setNoAbrioWA] = useState(false)
   const [redirigiendo, setRedirigiendo] = useState('')   // nombre de la sede cuyo sitio propio se está abriendo
   const refDatos = useRef<HTMLDivElement>(null)
+  const ubicDeEnlace = useRef(false)   // la ubicación la trae el enlace de un show: no se cambia sola aunque esté completa
+  const [completas, setCompletas] = useState<string[]>([])   // ubicaciones sin lugar ese día (se muestran tachadas)
   const turnoPedido = useRef<string | null>(null)   // turno que trae el enlace de un show: se elige el primer horario libre de ese turno en la primera búsqueda
 
   const elegirSede = (id: string) => {
@@ -217,6 +219,23 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
     }, 250)
     return () => { vivo = false; clearTimeout(t) }
   }, [slug, fecha, personas, ubicacion, sedeId, listo, tipo, cfg.personas_sin_reserva])
+
+  // ubicaciones sin lugar ese día: se tachan, y si la elegida quedó completa se pasa sola a la primera que tenga (salvo que venga de un enlace o haya lista de espera)
+  useEffect(() => {
+    if (!listo || ubicaciones.length < 2 || automatica || cfg.personas_sin_reserva.includes(personas)) { setCompletas([]); return }
+    let vivo = true
+    const t = setTimeout(async () => {
+      const r = await conLimite(consultarUbicacionesCompletas(slug, fecha, personas, ubicaciones, sedeId, tipo), TIEMPO_MAX_CONSULTA_MS).catch(() => 'fallo' as const)
+      if (!vivo) return
+      const llenas = r === 'tiempo' || r === 'fallo' ? [] : r
+      setCompletas(llenas)
+      if (ubicacion !== '*' && llenas.includes(ubicacion) && !ubicDeEnlace.current && !listaEspera) {
+        const libre = ubicaciones.find((u) => !llenas.includes(u))
+        if (libre) { setUbicacion(libre); setSel([]); setModo(puedeElegir ? null : 'asesor') }
+      }
+    }, 250)
+    return () => { vivo = false; clearTimeout(t) }
+  }, [slug, fecha, personas, sedeId, listo, tipo, automatica, ubicaciones.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // plano: cuando se eligió horario y la persona quiere elegir mesa
   useEffect(() => {
@@ -433,7 +452,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
             </div>
           )}
           {showsDelDia.map((s) => <TarjetaShow key={s.id} show={s} aviso="Ese día hay show" />)}
-          {ubicaciones.length > 0 && !automatica && <div><span className="label">Ubicación</span><div className="flex flex-wrap gap-2">{ubicaciones.map((u) => <button key={u} type="button" onClick={() => { setUbicacion(u); setSel([]); setModo(puedeElegir ? null : 'asesor') }} aria-pressed={ubicacion === u} className={chip(ubicacion === u)}>{u}</button>)}{ofreceCualquiera && <button type="button" onClick={() => { setUbicacion('*'); setSel([]); setModo('asesor') }} aria-pressed={cualquiera} className={chip(cualquiera)}>{etiquetaCualquiera}</button>}</div></div>}
+          {ubicaciones.length > 0 && !automatica && <div><span className="label">Ubicación</span><div className="flex flex-wrap gap-2">{ubicaciones.map((u) => { const llena = completas.includes(u); return <button key={u} type="button" disabled={llena && !listaEspera} onClick={() => { ubicDeEnlace.current = false; setUbicacion(u); setSel([]); setModo(puedeElegir ? null : 'asesor') }} aria-pressed={ubicacion === u} title={llena ? 'Completo ese día' : undefined} className={chip(ubicacion === u) + (llena ? ' opacity-50' + (listaEspera ? '' : ' cursor-not-allowed') : '')}><span className={llena ? 'line-through' : ''}>{u}</span>{llena && <span className="ml-1.5 text-[10px] font-semibold uppercase">Completo</span>}</button> })}{ofreceCualquiera && <button type="button" onClick={() => { setUbicacion('*'); setSel([]); setModo('asesor') }} aria-pressed={cualquiera} className={chip(cualquiera)}>{etiquetaCualquiera}</button>}</div></div>}
           {tipos.length === 0 && <p role="status" className="rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{tr('Ese día no hay reservas disponibles por acá. Probá con otro día.')}</p>}
           {tipos.length > 1 && <div><span className="label">Tipo de reserva</span><div className="flex flex-wrap gap-2">{tipos.map((t) => <button key={t.value} type="button" onClick={() => { tipoPedido.current = null; setTipo(t.value) }} aria-pressed={tipo === t.value} className={chip(tipo === t.value)}>{t.label}</button>)}</div></div>}
           {(tipoSel?.descripcion || promos.length > 0) && (

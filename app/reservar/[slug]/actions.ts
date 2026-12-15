@@ -35,6 +35,17 @@ export async function consultarHorarios(slug: string, fecha: string, personas: n
   return { ok: true, slots: r.slots as SlotWeb[], turnos: Array.isArray(r.turnos) ? (r.turnos as TurnoPublico[]) : [] }
 }
 
+/** Ubicaciones sin ningún horario libre ese día (con esa cantidad de personas y ese tipo): el sitio las muestra tachadas. Si ninguna tiene lugar no marca ninguna (ya se ve en los horarios), y si algo falla tampoco marca nada. */
+export async function consultarUbicacionesCompletas(slug: string, fecha: string, personas: number, ubicaciones: string[], sede = '', tipo = ''): Promise<string[]> {
+  if (!SLUG.test(slug) || !FECHA.test(fecha) || !Number.isInteger(personas) || !Array.isArray(ubicaciones)) return []
+  const lista = ubicaciones.map((u) => String(u ?? '').slice(0, 60)).filter(Boolean).slice(0, 12)
+  if (lista.length < 2) return []
+  const res = await Promise.all(lista.map((u) => rpc('web_horarios', { negocio: slug, fecha, personas, ubicacion: u, sede, tipo: String(tipo ?? '').slice(0, 40) })))
+  if (res.some((r) => !r || r.ok !== true || !Array.isArray(r.slots))) return []
+  const llenas = lista.filter((_, i) => !(res[i]!.slots as SlotWeb[]).some((s) => s.disponible))
+  return llenas.length === lista.length ? [] : llenas
+}
+
 /** Plano con el estado de cada mesa a esa fecha y hora (solo confirmadas, pendientes de pago o en revisión de pago bloquean una mesa). */
 export async function consultarPlano(slug: string, fecha: string, hora: string, personas: number, ubicacion: string, sede = '', reserva = ''): Promise<{ ok: true; salones: SalonWeb[]; mesas: MesaWeb[] } | { ok: false; error: string }> {
   if (!SLUG.test(slug) || !FECHA.test(fecha) || !HORA.test(hora) || !Number.isInteger(personas)) return { ok: false, error: 'Datos no válidos' }
