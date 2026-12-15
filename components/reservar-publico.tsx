@@ -572,13 +572,12 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
               )}
               {cfg.pedir_cumple && (
                 <div>
-                  <span className="label">Tu cumpleaños (opcional)</span>
+                  <span className="label">{tr('Tu fecha de cumpleaños (opcional, para poder darte un regalo)')}</span>
                   <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_5.5rem] gap-2">
                     <select aria-label="Día de cumpleaños" value={form.cumple_dia} onChange={(e) => setForm((f) => ({ ...f, cumple_dia: e.target.value }))} className="input w-full"><option value="">Día</option>{Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={String(i + 1)}>{i + 1}</option>)}</select>
                     <select aria-label="Mes de cumpleaños" value={form.cumple_mes} onChange={(e) => setForm((f) => ({ ...f, cumple_mes: e.target.value }))} className="input w-full"><option value="">Mes</option>{['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'].map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}</select>
                     <select id="rw_cumple_anio" aria-label="Año de nacimiento" value={form.cumple_anio} onChange={(e) => setForm((f) => ({ ...f, cumple_anio: e.target.value }))} className="input w-full"><option value="">Año</option>{Array.from({ length: 101 }, (_, i) => new Date().getFullYear() - i).map((y) => <option key={y} value={String(y)}>{y}</option>)}</select>
                   </div>
-                  <p className="mt-1 text-xs text-rs-muted">{tr('Recibí un regalo en ese día 🎁')}</p>
                 </div>
               )}
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
