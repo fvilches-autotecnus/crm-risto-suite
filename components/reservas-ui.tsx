@@ -84,7 +84,7 @@ export interface OpcionesSede {
 function HintAforo({ detalle, alerta }: { detalle: ChequeoAforo[]; alerta: number }) {
   if (!detalle.length) return null
   return (
-    <ul className="col-span-2 flex animate-fade-in flex-wrap gap-2" aria-label="Aforo">
+    <ul className="col-span-2 flex animate-fade-in flex-wrap gap-2 sm:col-span-6" aria-label="Aforo">
       {detalle.map((c, i) => {
         const pct = c.maximo ? c.despues / c.maximo : 0
         const cls = c.excede ? 'border-rs-danger/50 bg-rs-danger/10 text-rs-danger' : pct >= alerta / 100 ? 'border-rs-warn/50 bg-rs-warn/10 text-rs-warn' : 'border-rs-ok/40 bg-rs-ok/10 text-rs-ok'
@@ -147,21 +147,21 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
   }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <form {...formProps} className="grid grid-cols-2 gap-3">
+    <form {...formProps} className="grid grid-cols-2 gap-2.5 sm:grid-cols-6 sm:gap-3">
       {reserva && <input type="hidden" name="id" value={reserva.id} />}
       <input type="hidden" name="forzar" defaultValue="" />
-      <div className="col-span-2">
+      <div className="col-span-2 sm:col-span-4">
         <NombreApellidoInput id="cliente_nombre" name="cliente_nombre" defaultValue={reserva?.cliente_nombre ?? ''} labelNombre="Nombre del titular" nombreRequerido />
       </div>
-      <div className="col-span-2">
+      <div className="col-span-2 sm:col-span-2">
         <TelefonoInput name="cliente_telefono" label="Teléfono (WhatsApp)" defaultValue={reserva?.cliente_telefono ?? ''} />
       </div>
-      <div>
+      <div className="sm:col-span-2">
         <label className="label" htmlFor="fecha">Fecha</label>
         <FechaInput id="fecha" name="fecha" value={fecha} onChange={setFecha} />
       </div>
       {op.porTurno ? (
-        <div>
+        <div className="sm:col-span-2">
           <label className="label" htmlFor="turno">Turno</label>
           <input type="hidden" name="hora" value={hora} />
           <select id="turno" value={turno} onChange={(e) => setTurno(e.target.value)} className="input w-full">
@@ -170,13 +170,17 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
           </select>
         </div>
       ) : (
-        <div>
+        <div className="sm:col-span-2">
           <label className="label" htmlFor="hora">Hora</label>
           <HoraInput id="hora" name="hora" value={horaLibre} onChange={setHora} />
         </div>
       )}
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor="cantidad_personas">Personas *</label>
+        <input id="cantidad_personas" name="cantidad_personas" type="number" min={1} value={personas} onChange={(e) => setPersonas(e.target.value)} className="input w-full" required />
+      </div>
       {op.sedes.length > 0 && (
-        <div>
+        <div className="sm:col-span-2">
           <label className="label" htmlFor="sucursal_id">Sede *</label>
           <select id="sucursal_id" name="sucursal_id" value={sedeElegida} onChange={(e) => setSedeElegida(e.target.value)} className="input w-full" required>
             <option value="" disabled>Elegí…</option>
@@ -185,7 +189,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
         </div>
       )}
       {ubicacionesSede.length > 0 && (
-        <div>
+        <div className="sm:col-span-2">
           <label className="label" htmlFor="ubicacion">Ubicación</label>
           <select id="ubicacion" name="ubicacion" value={ubic} onChange={(e) => setUbic(e.target.value)} className="input w-full">
             <option value="">Sin definir</option>
@@ -193,18 +197,14 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
           </select>
         </div>
       )}
-      <div>
-        <label className="label" htmlFor="cantidad_personas">Personas *</label>
-        <input id="cantidad_personas" name="cantidad_personas" type="number" min={1} value={personas} onChange={(e) => setPersonas(e.target.value)} className="input w-full" required />
-      </div>
-      <div>
+      <div className="sm:col-span-2">
         <label className="label" htmlFor="tipo_reserva">Tipo</label>
         <select id="tipo_reserva" name="tipo_reserva" defaultValue={reserva?.tipo_reserva ?? 'comun'} className="input w-full">
           {tiposForm.map((t) => <option key={t} value={t}>{labelTipo(t, op.tiposEtiquetas)}</option>)}
         </select>
       </div>
       {op.rrpp && (
-        <div>
+        <div className="sm:col-span-2">
           <label className="label" htmlFor="rrpp">RRPP</label>
           <select id="rrpp" name="rrpp" defaultValue={reserva ? reserva.rrpp ?? '' : op.rrpp.includes('OFICIAL') ? 'OFICIAL' : ''} className="input w-full">
             <option value="">Sin RRPP</option>
@@ -220,20 +220,19 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
           <PlanoElegir fecha={fecha} hora={hora} personas={Number(personas)} sede={sedeElegida} ubicacion={ubic} value={mesas} onChange={setMesas} excluirReserva={reserva?.id} />
         </>
       )}
-      <div>
-        <label className="label" htmlFor="cumpleanos_dia">Cumpleaños: día</label>
-        <input id="cumpleanos_dia" name="cumpleanos_dia" type="number" min={1} max={31} defaultValue={reserva?.cumpleanos_dia ?? ''} className="input w-full" />
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor="cumpleanos_dia">Cumpleaños (día / mes)</label>
+        <div className="flex gap-2">
+          <input id="cumpleanos_dia" name="cumpleanos_dia" type="number" min={1} max={31} placeholder="Día" aria-label="Cumpleaños: día" defaultValue={reserva?.cumpleanos_dia ?? ''} className="input w-full" />
+          <input id="cumpleanos_mes" name="cumpleanos_mes" type="number" min={1} max={12} placeholder="Mes" aria-label="Cumpleaños: mes" defaultValue={reserva?.cumpleanos_mes ?? ''} className="input w-full" />
+        </div>
       </div>
-      <div>
-        <label className="label" htmlFor="cumpleanos_mes">Cumpleaños: mes</label>
-        <input id="cumpleanos_mes" name="cumpleanos_mes" type="number" min={1} max={12} defaultValue={reserva?.cumpleanos_mes ?? ''} className="input w-full" />
-      </div>
-      <div className="col-span-2">
+      <div className="col-span-2 sm:col-span-6">
         <label className="label" htmlFor="observaciones">Observaciones</label>
-        <textarea id="observaciones" name="observaciones" rows={3} defaultValue={reserva?.observaciones ?? ''} className="input w-full" />
+        <textarea id="observaciones" name="observaciones" rows={2} defaultValue={reserva?.observaciones ?? ''} className="input w-full" />
       </div>
       {state && !state.ok && (
-        <div role="alert" className="col-span-2 animate-fade-in rounded-rs border border-rs-danger/40 bg-rs-danger/10 px-3 py-2 text-sm text-rs-danger">
+        <div role="alert" className="col-span-2 animate-fade-in sm:col-span-6 rounded-rs border border-rs-danger/40 bg-rs-danger/10 px-3 py-2 text-sm text-rs-danger">
           <p>{state.error}</p>
           {state.aforo && (
             <button type="button" disabled={pending} onClick={() => { const f = formRef.current; if (!f) return; (f.elements.namedItem('forzar') as HTMLInputElement).value = '1'; f.requestSubmit() }} className="btn btn-sm btn-danger mt-2">
@@ -242,7 +241,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
           )}
         </div>
       )}
-      <div className="col-span-2 mt-1 flex justify-end gap-2">
+      <div className="sticky bottom-0 z-10 col-span-2 -mx-1 -mb-1 mt-1 flex justify-end gap-2 border-t border-rs-border/60 bg-rs-card px-1 pb-1 pt-2.5 sm:col-span-6">
         <button type="button" onClick={onDone} className="btn">Cancelar</button>
         <button type="submit" disabled={pending} className="btn btn-primary">{pending && <Spinner />}{pending ? 'Guardando…' : reserva ? 'Guardar cambios' : 'Crear reserva'}</button>
       </div>
@@ -269,7 +268,7 @@ export function NuevaReservaBtn({ fechaDefault, op }: { fechaDefault?: string; o
     <>
       <button onClick={() => setAbierto(true)} className="btn btn-primary" title="Atajo: N"><Plus size={16} /> Nueva Reserva<kbd className="ml-1 hidden rounded bg-black/15 px-1.5 text-[10px] font-semibold sm:inline">N</kbd></button>
       {abierto && (
-        <Modal titulo="Nueva reserva" onClose={() => setAbierto(false)}>
+        <Modal titulo="Nueva reserva" onClose={() => setAbierto(false)} ancho="max-w-3xl" scrollInterno cierraConFondo={false}>
           <ReservaForm fechaDefault={fechaDefault} onDone={() => setAbierto(false)} op={op} />
         </Modal>
       )}
@@ -455,7 +454,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
       </ul>
 
       {editando && (
-        <Modal titulo={`Editar reserva #${numeroVisible(editando)}`} onClose={() => setEditando(null)}>
+        <Modal titulo={`Editar reserva #${numeroVisible(editando)}`} onClose={() => setEditando(null)} ancho="max-w-3xl" scrollInterno cierraConFondo={false}>
           <AvisoSenaPagada r={editando} ocupado={pending} onResolver={puedeEscribir ? () => { const x = editando; setEditando(null); resolverSena(x) } : undefined} />
           <ReservaForm reserva={editando} onDone={() => setEditando(null)} op={op} />
         </Modal>

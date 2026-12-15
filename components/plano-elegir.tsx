@@ -81,7 +81,7 @@ export default function PlanoElegir({ fecha, hora, personas, sede, ubicacion, va
   const total = elegidas.reduce((s, m) => ({ min: s.min + m.capacidad_min, max: s.max + m.capacidad }), { min: 0, max: 0 })
 
   return (
-    <div className="col-span-2 space-y-2 rounded-md border border-rs-border/60 p-3">
+    <div className="col-span-2 space-y-2 rounded-md border border-rs-border/60 p-3 sm:col-span-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="label">Mesa (opcional)</span>
