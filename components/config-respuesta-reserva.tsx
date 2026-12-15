@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { guardarRespuestaReserva } from '@/app/(panel)/respuesta-reserva-actions'
 import { EstadoGuardado, useAutoGuardar } from '@/components/estado-guardado'
-import { MAX_MENSAJE, MAX_REGLAS, MENSAJE_AUTOMATICO, falloReglas, reglaVigente, type ReglaReserva } from '@/lib/respuesta-reserva'
+import { MAX_MENSAJE, MAX_REGLAS, MENSAJE_AUTOMATICO, falloReglas, reglaVigente, versionesDe, type ReglaReserva } from '@/lib/respuesta-reserva'
 
 const DIAS: [number, string][] = [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [0, 'Dom']]
 
@@ -14,14 +14,14 @@ const DIAS: [number, string][] = [[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'
  */
 export default function ConfigRespuestaReserva({ inicial, hoy, ahora }: { inicial: ReglaReserva[]; /** Fecha y hora actuales del negocio, para el «probar». */ hoy: string; ahora: string }) {
   const [reglas, setReglas] = useState<ReglaReserva[]>(inicial)
-  const [prueba, setPrueba] = useState({ fecha: hoy, hora: ahora })
+  const [prueba, setPrueba] = useState<{ fecha: string; hora: string; turno: 'lleno' | 'con_lugar' }>({ fecha: hoy, hora: ahora, turno: 'con_lugar' })
   const cambiar = (i: number, c: Partial<ReglaReserva>) => setReglas((rs) => rs.map((r, k) => (k === i ? { ...r, ...c } : r)))
   const mover = (i: number, d: -1 | 1) => setReglas((rs) => { const k = i + d; if (k < 0 || k >= rs.length) return rs; const c = [...rs]; [c[i], c[k]] = [c[k], c[i]]; return c })
-  const agregar = () => setReglas((rs) => [...rs, { id: crypto.randomUUID(), nombre: '', activa: true, dias: [], desde: '', hasta: '', fecha_desde: '', fecha_hasta: '', accion: 'link', mensaje: '' }])
+  const agregar = () => setReglas((rs) => [...rs, { id: crypto.randomUUID(), nombre: '', activa: true, dias: [], desde: '', hasta: '', fecha_desde: '', fecha_hasta: '', accion: 'link', lugar: 'cualquiera', turno_hora: '', mensaje: '' }])
   const alternarDia = (i: number, d: number) => setReglas((rs) => rs.map((r, k) => (k !== i ? r : { ...r, dias: r.dias.includes(d) ? r.dias.filter((x) => x !== d) : [...r.dias, d] })))
   const aviso = falloReglas(reglas)
   const { estado, error } = useAutoGuardar(JSON.stringify(reglas), () => guardarRespuestaReserva(reglas), { activo: !aviso })
-  const elegida = reglaVigente(reglas, prueba.fecha, prueba.hora)
+  const elegida = reglaVigente(reglas, prueba.fecha, prueba.hora, prueba.turno === 'lleno')
 
   return (
     <div className="space-y-3" data-config-respuesta-reserva>
@@ -53,6 +53,19 @@ export default function ConfigRespuestaReserva({ inicial, hoy, ahora }: { inicia
             <div><label className="label" htmlFor={`rfh_${r.id}`}>Hasta el día (opcional)</label><input id={`rfh_${r.id}`} type="date" value={r.fecha_hasta} onChange={(e) => cambiar(i, { fecha_hasta: e.target.value })} className="input w-full" /></div>
           </div>
           <p className="text-xs text-rs-muted">Sin horas: todo el día. Si «hasta» es más temprano que «desde» (20:00 a 02:00), sigue hasta la madrugada del día siguiente.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor={`rl_${r.id}`}>Según el lugar que quede hoy</label>
+              <select id={`rl_${r.id}`} value={r.lugar} onChange={(e) => cambiar(i, { lugar: e.target.value as ReglaReserva['lugar'] })} className="input w-full">
+                <option value="cualquiera">No mirar el lugar</option>
+                <option value="lleno">Solo si el turno está lleno</option>
+                <option value="con_lugar">Solo si el turno tiene lugar</option>
+              </select>
+            </div>
+            {r.lugar !== 'cualquiera' && (
+              <div><label className="label" htmlFor={`rt_${r.id}`}>Horario del turno a mirar</label><input id={`rt_${r.id}`} type="time" value={r.turno_hora} onChange={(e) => cambiar(i, { turno_hora: e.target.value })} className="input w-full" /><p className="mt-1 text-xs text-rs-muted">Ej. 12:00 para el almuerzo o 21:00 para la cena. «Lleno» es lo mismo que marca «Completo» en el sitio de reservas.</p></div>
+            )}
+          </div>
           <div>
             <label className="label" htmlFor={`ra_${r.id}`}>Qué responde</label>
             <select id={`ra_${r.id}`} value={r.accion} onChange={(e) => cambiar(i, { accion: e.target.value as ReglaReserva['accion'] })} className="input w-full sm:w-72">
@@ -63,7 +76,8 @@ export default function ConfigRespuestaReserva({ inicial, hoy, ahora }: { inicia
           {r.accion === 'mensaje' && (
             <div>
               <label className="label" htmlFor={`rm_${r.id}`}>Mensaje</label>
-              <textarea id={`rm_${r.id}`} value={r.mensaje} onChange={(e) => cambiar(i, { mensaje: e.target.value })} maxLength={MAX_MENSAJE} rows={4} placeholder="Ej. Para reservas de hoy escribinos directamente por acá y te confirmamos." className="input w-full" />
+              <textarea id={`rm_${r.id}`} value={r.mensaje} onChange={(e) => cambiar(i, { mensaje: e.target.value })} maxLength={MAX_MENSAJE} rows={6} placeholder="Ej. Para reservas de hoy escribinos directamente por acá y te confirmamos." className="input w-full" />
+              <p className="mt-1 text-xs text-rs-muted">Podés escribir varias versiones con el mismo sentido, separadas por una línea que diga <code>---</code>: el bot las alterna para no repetir siempre las mismas palabras.</p>
               {!r.mensaje.trim() && <p className="mt-1 text-xs text-rs-muted">Esta regla no se usa hasta que escribas el mensaje.</p>}
             </div>
           )}
@@ -84,10 +98,11 @@ export default function ConfigRespuestaReserva({ inicial, hoy, ahora }: { inicia
         <div className="mt-2 flex flex-wrap items-end gap-3">
           <div><label className="label" htmlFor="rr_pf">Si escriben el día</label><input id="rr_pf" type="date" value={prueba.fecha} onChange={(e) => setPrueba((p) => ({ ...p, fecha: e.target.value }))} className="input" /></div>
           <div><label className="label" htmlFor="rr_ph">a las</label><input id="rr_ph" type="time" value={prueba.hora} onChange={(e) => setPrueba((p) => ({ ...p, hora: e.target.value }))} className="input" /></div>
+          {reglas.some((r) => r.lugar !== 'cualquiera') && <div><label className="label" htmlFor="rr_pl">y el turno está</label><select id="rr_pl" value={prueba.turno} onChange={(e) => setPrueba((p) => ({ ...p, turno: e.target.value as 'lleno' | 'con_lugar' }))} className="input"><option value="con_lugar">Con lugar</option><option value="lleno">Lleno</option></select></div>}
         </div>
         <p className="mt-2 text-sm" data-prueba-resultado>
           {elegida && elegida.accion === 'mensaje'
-            ? <>Responde el mensaje de <b>{elegida.nombre || `la regla ${reglas.findIndex((r) => r.id === elegida.id) + 1}`}</b>:<span className="mt-1 block whitespace-pre-wrap rounded-md bg-rs-card p-2 text-xs">{elegida.mensaje}</span></>
+            ? <>Responde el mensaje de <b>{elegida.nombre || `la regla ${reglas.findIndex((r) => r.id === elegida.id) + 1}`}</b>:{versionesDe(elegida.mensaje).map((v, k) => <span key={k} className="mt-1 block whitespace-pre-wrap rounded-md bg-rs-card p-2 text-xs">{v}</span>)}</>
             : <>Manda <b>el mensaje automático</b>{elegida ? ` (por la regla ${elegida.nombre || reglas.findIndex((r) => r.id === elegida.id) + 1})` : ''}.</>}
         </p>
       </div>
