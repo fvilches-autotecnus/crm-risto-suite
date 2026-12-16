@@ -28,12 +28,19 @@ export function Contador({ valor, ms = 700 }: { valor: number; ms?: number }) {
 }
 
 /** Barra de progreso que se llena con animación. */
-export function Barra({ pct, className = '' }: { pct: number; className?: string }) {
+/** Barra de avance. Con `extra`, a continuación del tramo lleno se dibuja otro, más tenue y rayado (lo que todavía no está confirmado). */
+export function Barra({ pct, extra = 0, className = '' }: { pct: number; extra?: number; className?: string }) {
   const [w, setW] = useState(0)
-  useEffect(() => { const t = setTimeout(() => setW(Math.min(100, Math.max(0, pct))), 60); return () => clearTimeout(t) }, [pct])
+  const [x, setX] = useState(0)
+  useEffect(() => {
+    const lleno = Math.min(100, Math.max(0, pct))
+    const t = setTimeout(() => { setW(lleno); setX(Math.min(100 - lleno, Math.max(0, extra))) }, 60)
+    return () => clearTimeout(t)
+  }, [pct, extra])
   return (
-    <div className="h-2 overflow-hidden rounded-full bg-rs-raised">
-      <div className={'h-full rounded-full transition-[width] duration-700 ease-out ' + className} style={{ width: `${w}%` }} />
+    <div className="flex h-2 overflow-hidden rounded-full bg-rs-raised">
+      <div className={'h-full transition-[width] duration-700 ease-out ' + className} style={{ width: `${w}%` }} />
+      {extra > 0 && <div data-barra-extra className={'h-full opacity-45 transition-[width] duration-700 ease-out ' + className} style={{ width: `${x}%`, backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 3px, transparent 3px 6px)' }} />}
     </div>
   )
 }

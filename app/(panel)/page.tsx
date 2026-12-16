@@ -71,11 +71,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   // Aforo: reglas que corresponden a lo que el usuario está viendo (sede elegida + las generales)
   const reglas = reglasTodas.filter((g) => !sede || !g.sucursal_id || g.sucursal_id === sede.id)
-  const [uso, totalesTurno] = reglas.length ? await Promise.all([usoPorRegla(ctx, dia, reglas), personasPorTurno(ctx, dia, reglas, sede?.id)]) : [[], {} as Record<string, number>]
+  const [uso, totalesTurno] = reglas.length ? await Promise.all([usoPorRegla(ctx, dia, reglas), personasPorTurno(ctx, dia, reglas, sede?.id)]) : [[], {} as Record<string, { total: number; confirmadas: number }>]
   // Se agrupa por turno (franja horaria, en orden del día; "Todo el día" primero) y dentro de cada turno se separa por ubicación
   const nombreSede = (id: string) => ctx.sedesTodas.find((x) => x.id === id)?.nombre ?? '—'
   const filasAforo = uso
-    .map((u) => ({ etiqueta: u.etiqueta, detalle: etiquetaRegla(u, nombreSede, false), turno: turnoRegla(u, op.porTurno), ordenTurno: u.hora_desde ?? '', usado: u.usado, maximo: u.maximo }))
+    .map((u) => ({ etiqueta: u.etiqueta, detalle: etiquetaRegla(u, nombreSede, false), turno: turnoRegla(u, op.porTurno), ordenTurno: u.hora_desde ?? '', usado: u.usado, confirmado: u.confirmado, maximo: u.maximo }))
     .sort((a, b) => a.ordenTurno.localeCompare(b.ordenTurno) || a.turno.localeCompare(b.turno) || a.detalle.localeCompare(b.detalle, 'es'))
 
   const alertaAforo = (await cargarConfigReservas(ctx)).alerta_aforo_pct

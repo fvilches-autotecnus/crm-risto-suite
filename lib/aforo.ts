@@ -21,7 +21,8 @@ export interface ReglaAforo {
   fecha_hasta?: string | null
   incluye_hasta?: boolean          // la hora final también entra en la franja (una regla 20:00–21:30 cubre las reservas de las 21:30); por defecto no
 }
-export interface UsoAforo extends ReglaAforo { usado: number }
+/** `usado` = todo lo que ocupa lugar (cuenta para el tope); `confirmado` = la parte que ya está confirmada (el resto son reservas por confirmar). */
+export interface UsoAforo extends ReglaAforo { usado: number; confirmado: number }
 
 const hms = (h: string) => (h.length === 5 ? h + ':00' : h)
 
@@ -78,34 +79,36 @@ export function aplica(r: ReglaAforo, d: DatosReserva): boolean {
 export async function usoPorRegla(ctx: Contexto, fecha: string, reglas: ReglaAforo[], excluirReservaId?: string): Promise<UsoAforo[]> {
   const { data } = await createAdminClient()
     .from('reservas')
-    .select('id, sucursal_id, ubicacion, hora, cantidad_personas, turno_origen:datos_origen->>turno')
+    .select('id, estado, sucursal_id, ubicacion, hora, cantidad_personas, turno_origen:datos_origen->>turno')
     .eq('negocio_id', ctx.negocio.id).eq('fecha', fecha).is('eliminado_en', null).in('estado', ESTADOS_OCUPAN)
   // negocios sin horarios: las importadas no traen hora, pero sí el turno; sin esto no sumarían en ninguna franja
   const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
   const filas = (data ?? []).filter((r) => r.id !== excluirReservaId).map((r) => ({ ...r, hora: horaDeTurno(porTurno, r) }))
   reglas = reglas.filter((g) => vigente(g, fecha))
-  return reglas.map((g) => ({ ...g, usado: filas.filter((r) => aplica(g, r)).reduce((s, r) => s + (r.cantidad_personas ?? 0), 0) }))
+  const suma = (l: typeof filas) => l.reduce((s, r) => s + (r.cantidad_personas ?? 0), 0)
+  return reglas.map((g) => { const f = filas.filter((r) => aplica(g, r)); return { ...g, usado: suma(f), confirmado: suma(f.filter((r) => r.estado === 'confirmada')) } })
 }
 
 /**
  * Personas del día por turno (la misma franja con que el dashboard agrupa el aforo), sumando todas las ubicaciones.
  * Cuenta lo mismo que el aforo (nueva, confirmada, etc.); con `sedeId` solo esa sede. La clave es el título del turno ("Todo el día" incluido).
  */
-export async function personasPorTurno(ctx: Contexto, fecha: string, reglas: ReglaAforo[], sedeId?: string | null): Promise<Record<string, number>> {
+export async function personasPorTurno(ctx: Contexto, fecha: string, reglas: ReglaAforo[], sedeId?: string | null): Promise<Record<string, { total: number; confirmadas: number }>> {
   let q = createAdminClient()
     .from('reservas')
-    .select('sucursal_id, ubicacion, hora, cantidad_personas, turno_origen:datos_origen->>turno')
+    .select('estado, sucursal_id, ubicacion, hora, cantidad_personas, turno_origen:datos_origen->>turno')
     .eq('negocio_id', ctx.negocio.id).eq('fecha', fecha).is('eliminado_en', null).in('estado', ESTADOS_OCUPAN)
   if (sedeId) q = q.eq('sucursal_id', sedeId)
   const { data } = await q
   const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
   const filas = (data ?? []).map((r) => ({ ...r, hora: horaDeTurno(porTurno, r) }))
-  const totales: Record<string, number> = {}
+  const totales: Record<string, { total: number; confirmadas: number }> = {}
   for (const g of reglas.filter((x) => vigente(x, fecha))) {
     const turno = turnoRegla(g, porTurno)
     if (turno in totales) continue
     const franja = { ...g, sucursal_id: null, ubicacion: null }   // el total del turno no distingue sede ni ubicación
-    totales[turno] = filas.filter((r) => aplica(franja, r)).reduce((s, r) => s + (r.cantidad_personas ?? 0), 0)
+    const del = filas.filter((r) => aplica(franja, r)), suma = (l: typeof del) => l.reduce((s, r) => s + (r.cantidad_personas ?? 0), 0)
+    totales[turno] = { total: suma(del), confirmadas: suma(del.filter((r) => r.estado === 'confirmada')) }
   }
   return totales
 }
