@@ -87,6 +87,29 @@ export async function usoPorRegla(ctx: Contexto, fecha: string, reglas: ReglaAfo
   return reglas.map((g) => ({ ...g, usado: filas.filter((r) => aplica(g, r)).reduce((s, r) => s + (r.cantidad_personas ?? 0), 0) }))
 }
 
+/**
+ * Personas del día por turno (la misma franja con que el dashboard agrupa el aforo), sumando todas las ubicaciones.
+ * Cuenta lo mismo que el aforo (nueva, confirmada, etc.); con `sedeId` solo esa sede. La clave es el título del turno ("Todo el día" incluido).
+ */
+export async function personasPorTurno(ctx: Contexto, fecha: string, reglas: ReglaAforo[], sedeId?: string | null): Promise<Record<string, number>> {
+  let q = createAdminClient()
+    .from('reservas')
+    .select('sucursal_id, ubicacion, hora, cantidad_personas, turno_origen:datos_origen->>turno')
+    .eq('negocio_id', ctx.negocio.id).eq('fecha', fecha).is('eliminado_en', null).in('estado', ESTADOS_OCUPAN)
+  if (sedeId) q = q.eq('sucursal_id', sedeId)
+  const { data } = await q
+  const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
+  const filas = (data ?? []).map((r) => ({ ...r, hora: horaDeTurno(porTurno, r) }))
+  const totales: Record<string, number> = {}
+  for (const g of reglas.filter((x) => vigente(x, fecha))) {
+    const turno = turnoRegla(g, porTurno)
+    if (turno in totales) continue
+    const franja = { ...g, sucursal_id: null, ubicacion: null }   // el total del turno no distingue sede ni ubicación
+    totales[turno] = filas.filter((r) => aplica(franja, r)).reduce((s, r) => s + (r.cantidad_personas ?? 0), 0)
+  }
+  return totales
+}
+
 export interface ChequeoAforo { etiqueta: string; usado: number; maximo: number; despues: number; excede: boolean }
 
 /** Cómo quedarían las reglas que le corresponden a una reserva nueva (o editada) de `personas` personas. */

@@ -21,7 +21,7 @@ const CLAVE_AFORO_CONTRAIDO = 'rs:aforo-dia-contraido'
 const FILAS_PARA_ARRANCAR_CONTRAIDO = 14
 
 /** Reglas de aforo del día con su ocupación, agrupadas por turno (franja horaria) y separadas por ubicación dentro de cada turno. La barra cambia de color al acercarse al tope. Se puede contraer: cerrado muestra un resumen. */
-export function AforoLista({ filas, alerta = 90 }: { filas: FilaAforo[]; alerta?: number }) {
+export function AforoLista({ filas, alerta = 90, totales = {} }: { filas: FilaAforo[]; alerta?: number; /** Personas del día por título de turno (todas las ubicaciones juntas). */ totales?: Record<string, number> }) {
   // las filas llegan ordenadas por turno: se juntan las consecutivas del mismo turno
   const turnos: { turno: string; filas: FilaAforo[] }[] = []
   for (const f of filas) {
@@ -46,7 +46,10 @@ export function AforoLista({ filas, alerta = 90 }: { filas: FilaAforo[]; alerta?
       <div id="aforo-dia-detalle" hidden={!abierto} className="mt-4 space-y-6">
         {turnos.map((t) => (
           <section key={t.turno}>
-            <h3 className="mb-3 border-b border-rs-border pb-1.5 text-sm font-semibold tabular-nums">{t.turno}</h3>
+            <h3 className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 border-b border-rs-border pb-1.5 text-sm font-semibold tabular-nums">
+              <span>{t.turno}</span>
+              {t.turno in totales && <span data-total-turno={t.turno} className="text-xs font-semibold text-rs-lime">Total del turno: {totales[t.turno]} {totales[t.turno] === 1 ? 'persona' : 'personas'}</span>}
+            </h3>
             <ul className="space-y-4">
               {t.filas.map((f, i) => {
                 const pct = Math.round((f.usado / f.maximo) * 100)

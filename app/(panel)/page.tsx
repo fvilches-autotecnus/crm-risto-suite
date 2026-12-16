@@ -5,7 +5,7 @@ import InicioModulos from '@/components/inicio-modulos'
 import { CalendarCheck2, ChevronLeft, ChevronRight, Printer } from 'lucide-react'
 import { AforoLista, Tile } from '@/components/dashboard-ui'
 import { NuevaReservaBtn, ReservasTabla } from '@/components/reservas-ui'
-import { cargarReglas, etiquetaRegla, turnoRegla, usoPorRegla } from '@/lib/aforo'
+import { cargarReglas, etiquetaRegla, personasPorTurno, turnoRegla, usoPorRegla } from '@/lib/aforo'
 import { getContexto } from '@/lib/context'
 import { fechaLarga, hoyEn, inicioSemana, sumarDias, zonaOk } from '@/lib/fechas'
 import { ESTADOS_OCUPAN, RESERVA_COLS, ocupaLugar, type EstadoReserva, type Reserva } from '@/lib/reservas'
@@ -71,7 +71,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   // Aforo: reglas que corresponden a lo que el usuario está viendo (sede elegida + las generales)
   const reglas = reglasTodas.filter((g) => !sede || !g.sucursal_id || g.sucursal_id === sede.id)
-  const uso = reglas.length ? await usoPorRegla(ctx, dia, reglas) : []
+  const [uso, totalesTurno] = reglas.length ? await Promise.all([usoPorRegla(ctx, dia, reglas), personasPorTurno(ctx, dia, reglas, sede?.id)]) : [[], {} as Record<string, number>]
   // Se agrupa por turno (franja horaria, en orden del día; "Todo el día" primero) y dentro de cada turno se separa por ubicación
   const nombreSede = (id: string) => ctx.sedesTodas.find((x) => x.id === id)?.nombre ?? '—'
   const filasAforo = uso
@@ -117,7 +117,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Tile i={3} valor={semanaActual.length} etiqueta="Reservas semana" color="text-rs-lav" sub={`${delta(semanaActual.length - semanaPrevia.length)} vs semana ant.`} subColor={semanaActual.length - semanaPrevia.length >= 0 ? 'text-rs-ok' : 'text-rs-danger'} />
       </div>
 
-      {filasAforo.length > 0 && <AforoLista filas={filasAforo} alerta={alertaAforo} />}
+      {filasAforo.length > 0 && <AforoLista filas={filasAforo} alerta={alertaAforo} totales={totalesTurno} />}
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -17,7 +17,7 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
   if (!ctx.modulosActivos.reservas) notFound()
   const sp = await searchParams
   const fecha = sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : hoyEn(ctx.negocio.zona_horaria)
-  let q = ctx.supabase.from('reservas').select(RESERVA_COLS).eq('negocio_id', ctx.negocio.id).is('eliminado_en', null).eq('fecha', fecha).in('estado', ['nueva', 'sin_revisar', 'en_revision', 'confirmada', 'pendiente_pago', 'revisar_pago'])
+  let q = ctx.supabase.from('reservas').select(RESERVA_COLS).eq('negocio_id', ctx.negocio.id).is('eliminado_en', null).eq('fecha', fecha).eq('estado', 'confirmada')
   if (ctx.sede) q = q.eq('sucursal_id', ctx.sede.id)
   const { data } = await q.order('hora', { ascending: true, nullsFirst: false }).limit(2000)
   const reservas = ((data ?? []) as Reserva[]).sort((a, b) => (a.hora ?? '99:99').localeCompare(b.hora ?? '99:99') || (a.ubicacion ?? '').localeCompare(b.ubicacion ?? '') || (a.cliente_nombre ?? '').localeCompare(b.cliente_nombre ?? ''))
@@ -43,12 +43,12 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
       <BotonImprimir auto={sp.auto === '1'} />
       <header className="mb-3 border-b-2 border-black pb-2">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <div><h1 className="text-xl font-bold">{ctx.negocio.nombre}{ctx.sede ? ` · ${ctx.sede.nombre}` : ''}</h1><p className="text-sm capitalize">Reservas del {fechaLarga(fecha)} ({fechaCorta(fecha)})</p></div>
+          <div><h1 className="text-xl font-bold">{ctx.negocio.nombre}{ctx.sede ? ` · ${ctx.sede.nombre}` : ''}</h1><p className="text-sm capitalize">Reservas confirmadas del {fechaLarga(fecha)} ({fechaCorta(fecha)})</p></div>
           <p className="text-right text-sm"><b>{reservas.length}</b> reservas · <b>{personas}</b> personas{sinMesa > 0 && <> · <b>{sinMesa}</b> sin mesa</>}</p>
         </div>
         {porUbicacion.size > 1 && <p className="mt-1 text-xs">{[...porUbicacion].map(([u, v]) => `${u}: ${v.reservas} res. / ${v.personas} pers.`).join('  ·  ')}</p>}
       </header>
-      {reservas.length === 0 ? <p className="py-10 text-center text-base">No hay reservas para este día.</p> : (
+      {reservas.length === 0 ? <p className="py-10 text-center text-base">No hay reservas confirmadas para este día.</p> : (
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-black text-left text-[11px] uppercase tracking-wide">
