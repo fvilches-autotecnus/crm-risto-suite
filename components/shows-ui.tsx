@@ -12,7 +12,7 @@ import { CampoImagen, useCampoImagen } from '@/components/campo-imagen'
 import { urlImagen } from '@/lib/carta'
 import { fechaLarga, horaCorta } from '@/lib/fechas'
 import { origenPublico } from '@/lib/origen-reservas'
-import { MODALIDADES, enlaceReservaShow, modalidadDe, type ModalidadShow, type Show } from '@/lib/shows'
+import { MODALIDADES, enlaceReservaShow, modalidadDe, tiposDeShow, type ModalidadShow, type Show } from '@/lib/shows'
 
 interface Props { shows: Show[]; ubicaciones: { id: string; nombre: string }[]; turnosSitio: string[]; tipos: TipoShow[]; slug: string; negocio: string; hoy: string; puedeEscribir: boolean; puedeEliminar: boolean; /** Negocio que no trabaja con horarios: no se pide ni se muestra la hora del show. */ sinHoras?: boolean }
 type TipoShow = { clave: string; etiqueta: string }
@@ -77,7 +77,7 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slu
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                     <span className="badge bg-rs-raised text-rs-text"><MapPin size={11} className="mr-1 inline" />{ubic ?? 'Todo el local'}</span>
                     {!!s.turnos?.length && <span className="badge bg-rs-raised text-rs-text" data-show-turnos={s.titulo}>Solo en {s.turnos.join(' y ')}</span>}
-                    {s.modalidad === 'reserva' && !!s.tipo && <span className="badge bg-rs-raised text-rs-text" data-show-tipo={s.titulo}>{tipos.find((t) => t.clave === s.tipo)?.etiqueta ?? s.tipo}</span>}
+                    {s.modalidad === 'reserva' && tiposDeShow(s).length > 0 && <span className="badge bg-rs-raised text-rs-text" data-show-tipo={s.titulo}>{tiposDeShow(s).map((c) => tipos.find((t) => t.clave === c)?.etiqueta ?? c).join(' · ')}</span>}
                     <span className="badge bg-rs-lime/15 text-rs-lime">{modalidadDe(s.modalidad).label}</span>
                   </div>
                   {puedeEscribir && (
@@ -106,6 +106,7 @@ function ModalShow({ show, ubicaciones, turnosSitio, tipos, onClose, sinHoras }:
   const campo = useCampoImagen({ inicial: show?.imagen_path, subir: subirImagenShow, descartar: descartarImagenShow, palabra: 'imagen', lado: 1400 })
   const [modalidad, setModalidad] = useState<ModalidadShow>(show?.modalidad ?? 'reserva')
   const [turnos, setTurnos] = useState<string[]>(show?.turnos ?? [])
+  const [tiposSel, setTiposSel] = useState<string[]>(show ? tiposDeShow(show) : [])
   const huerfanos = turnos.filter((x) => !turnosSitio.some((t) => t.toLowerCase() === x.toLowerCase()))   // turnos marcados que ya no existen en el sitio (se renombraron o se borraron)
 
   const cerrar = () => { campo.descartarPendientes(); onClose() }
@@ -145,13 +146,19 @@ function ModalShow({ show, ubicaciones, turnosSitio, tipos, onClose, sinHoras }:
           </select>
         </div>
         {modalidad === 'reserva' && tipos.length > 1 && (
-          <div className="col-span-2">
-            <label className="label" htmlFor="s_tipo">Tipo de reserva</label>
-            <select id="s_tipo" name="tipo" defaultValue={show?.tipo ?? ''} className="input w-full">
-              <option value="">Sin definir (lo elige el cliente)</option>
-              {tipos.map((t) => <option key={t.clave} value={t.clave}>{t.etiqueta}</option>)}
-            </select>
-            <p className="mt-1 text-xs text-rs-muted">Al tocar “Reservar mesa”, el sitio de reservas abre con este tipo ya marcado.</p>
+          <div className="col-span-2" data-show-tipos-campo>
+            <span className="label">Tipo de reserva {tiposSel.length === 0 && <span className="font-normal text-rs-muted">(ninguno marcado = lo elige el cliente)</span>}</span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipos de reserva del show">
+              {tipos.map((t) => {
+                const on = tiposSel.includes(t.clave)
+                return (
+                  <label key={t.clave} className={'inline-flex h-8 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition ' + (on ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : 'border-rs-control text-rs-muted hover:border-rs-lime/40')}>
+                    <input type="checkbox" className="sr-only" name="tipos" value={t.clave} aria-label={t.etiqueta} checked={on} onChange={() => setTiposSel(on ? tiposSel.filter((x) => x !== t.clave) : [...tiposSel, t.clave])} />{t.etiqueta}
+                  </label>
+                )
+              })}
+            </div>
+            <p className="mt-1 text-xs text-rs-muted">{tiposSel.length > 1 ? 'Al tocar “Reservar mesa”, el sitio de reservas ofrece solo estos tipos para elegir.' : 'Al tocar “Reservar mesa”, el sitio de reservas abre con este tipo ya marcado. Con dos o más, ofrece solo esos.'}</p>
           </div>
         )}
         <div className="col-span-2"><label className="label" htmlFor="s_desc">Descripción</label><textarea id="s_desc" name="descripcion" defaultValue={show?.descripcion ?? ''} maxLength={1000} rows={4} placeholder="Artista, repertorio, qué incluye, valor de las entradas…" className="input w-full" /></div>

@@ -22,7 +22,12 @@ export interface Show {
   turnos?: string[] | null
   /** Clave del tipo de reserva que corresponde al show (migración 0145): el enlace abre el sitio con ese tipo marcado. */
   tipo?: string | null
+  /** Claves de los tipos de reserva que ofrece el show (migración 0153); vacío o null = sin definir. `tipo` guarda el primero. */
+  tipos?: string[] | null
 }
+
+/** Los tipos de reserva del show: la lista nueva o, en un show viejo, su único tipo. */
+export const tiposDeShow = (s: Pick<Show, 'tipo' | 'tipos'>): string[] => (s.tipos?.length ? s.tipos : s.tipo ? [s.tipo] : [])
 
 /** Un show tal como lo ve el sitio de reservas: con la dirección de su imagen y el nombre de su ubicación (null = todo el local). */
 export interface ShowWeb { id: string; titulo: string; descripcion: string | null; img: string | null; fecha: string; hora: string | null; ubicacion: string | null; modalidad: ModalidadShow; enlace: string | null; turnos: string[] }
@@ -51,8 +56,10 @@ export const codigoCampanaShow = (titulo: string, fecha: string) =>
   `show-${sinTildes(titulo).slice(0, 22).replace(/-+$/, '')}-${fecha.slice(5, 7)}${fecha.slice(8, 10)}`.replace(/-+/g, '-')
 
 /** Enlace (relativo) al sitio de reservas con la fecha, la ubicación, el turno (si es de uno solo), el tipo de reserva y la campaña del show. Pasa la ubicación solo si el show es de una. */
-export function enlaceReservaShow(slug: string, s: Pick<Show, 'titulo' | 'fecha' | 'tipo'> & { turnos?: string[] | null }, ubicacion: string | null): string {
+export function enlaceReservaShow(slug: string, s: Pick<Show, 'titulo' | 'fecha' | 'tipo' | 'tipos'> & { turnos?: string[] | null }, ubicacion: string | null): string {
   // si el show es de un solo turno, el enlace ya trae ese turno elegido (con varios turnos no se elige ninguno)
-  const q = new URLSearchParams({ fecha: s.fecha, ...(ubicacion ? { ubicacion } : {}), ...(s.turnos?.length === 1 ? { turno: s.turnos[0] } : {}), ...(s.tipo ? { tipo: s.tipo } : {}), c: codigoCampanaShow(s.titulo, s.fecha) })
+  const q = new URLSearchParams({ fecha: s.fecha, ...(ubicacion ? { ubicacion } : {}), ...(s.turnos?.length === 1 ? { turno: s.turnos[0] } : {}) })
+  for (const t of tiposDeShow(s)) q.append('tipo', t)   // un tipo: se marca ese; varios: el sitio ofrece solo esos
+  q.set('c', codigoCampanaShow(s.titulo, s.fecha))
   return `/reservar/${slug}?${q.toString()}`
 }

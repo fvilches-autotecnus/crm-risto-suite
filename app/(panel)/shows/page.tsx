@@ -10,7 +10,7 @@ export default async function ShowsPage() {
   if (!ctx.modulosActivos.shows) redirect('/')
   const { supabase, negocio } = ctx
   const [{ data: shows }, { data: ubic }, { data: cfg }, { data: sedes }, { data: tipos }] = await Promise.all([
-    supabase.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible, turnos, tipo').eq('negocio_id', negocio.id).order('fecha').order('hora').limit(2000),
+    supabase.from('shows').select('id, titulo, descripcion, imagen_path, fecha, hora, ubicacion_id, modalidad, enlace, visible, turnos, tipo, tipos').eq('negocio_id', negocio.id).order('fecha').order('hora').limit(2000),
     supabase.from('ubicaciones').select('id, nombre').eq('negocio_id', negocio.id).eq('activo', true).order('orden').order('nombre'),
     supabase.from('reservas_web_config').select('turnos').eq('negocio_id', negocio.id).maybeSingle(),
     supabase.from('reservas_web_sedes').select('turnos').eq('negocio_id', negocio.id),
