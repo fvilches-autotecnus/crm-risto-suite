@@ -10,7 +10,8 @@ import { EstadoVacio, Spinner } from '@/components/ui'
 import { useAccionFormulario } from '@/components/use-accion-formulario'
 import { CampoImagen, useCampoImagen } from '@/components/campo-imagen'
 import { urlImagen } from '@/lib/carta'
-import { fechaLarga, horaCorta } from '@/lib/fechas'
+import { fechaLarga, horaHs } from '@/lib/fechas'
+import { useFormatoHora } from '@/components/zona'
 import { origenPublico } from '@/lib/origen-reservas'
 import { MODALIDADES, enlaceReservaShow, modalidadDe, tiposDeShow, type ModalidadShow, type Show } from '@/lib/shows'
 
@@ -19,6 +20,7 @@ type TipoShow = { clave: string; etiqueta: string }
 type Dialogo = { show?: Show }
 
 export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slug, negocio, hoy, puedeEscribir, puedeEliminar, sinHoras = false }: Props) {
+  const fh = useFormatoHora()
   const toast = useToast()
   const confirmar = useConfirm()
   const [pend, start] = useTransition()
@@ -73,7 +75,7 @@ export default function ShowsAdmin({ shows, ubicaciones, turnosSitio, tipos, slu
                     <h2 className="font-semibold">{s.titulo}</h2>
                     {!s.visible && <span className="badge bg-rs-warn/15 text-rs-warn">Oculto</span>}
                   </div>
-                  <p className="text-sm text-rs-muted">{fechaLarga(s.fecha)}{s.hora && !sinHoras ? ` · ${horaCorta(s.hora)} hs` : ''}</p>
+                  <p className="text-sm text-rs-muted">{fechaLarga(s.fecha)}{s.hora && !sinHoras ? ` · ${horaHs(s.hora, fh)}` : ''}</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
                     <span className="badge bg-rs-raised text-rs-text"><MapPin size={11} className="mr-1 inline" />{ubic ?? 'Todo el local'}</span>
                     {!!s.turnos?.length && <span className="badge bg-rs-raised text-rs-text" data-show-turnos={s.titulo}>Solo en {s.turnos.join(' y ')}</span>}

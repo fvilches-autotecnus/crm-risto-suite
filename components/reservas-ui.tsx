@@ -22,7 +22,7 @@ import { resumenPromoElegida } from '@/lib/promos'
 import { TIPOS_RESERVA, esEstadoAviso, numeroVisible, formatoMonto, labelEstado, labelTipo, type EstadoReserva, type Reserva } from '@/lib/reservas'
 import type { ChequeoAforo } from '@/lib/aforo'
 import { COLUMNAS_COOKIE, COLUMNAS_DEFECTO, COLUMNAS_OPCIONALES, type ColumnaClave } from '@/lib/columnas-reservas'
-import { useZona } from '@/components/zona'
+import { useFormatoHora, useZona } from '@/components/zona'
 import TelefonoWA from '@/components/telefono-wa'
 
 const ESTADO_CLS: Record<string, string> = {
@@ -305,6 +305,7 @@ function SelectorColumnas({ activas, onChange, hayUbicacion, haySede, hayRrpp, p
 
 export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontraron reservas.', op, asistencia = false, registro, mesas = {}, columnas = COLUMNAS_DEFECTO, orden }: { reservas: Reserva[]; puedeEscribir: boolean; vacio?: string; asistencia?: boolean; registro?: { conMesa: boolean }; mesas?: Record<string, string>; op: OpcionesSede; columnas?: ColumnaClave[]; orden?: OrdenTabla }) {
   const zona = useZona()
+  const fh = useFormatoHora()
   const toast = useToast()
   const [cols, setCols] = useState<ColumnaClave[]>(columnas)
   const ver = (c: ColumnaClave) => cols.includes(c)
@@ -409,7 +410,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
                 {ver('telefono') && <td className="td text-rs-muted"><TelefonoWA tel={r.cliente_telefono} /></td>}
                 {mostrarSede && ver('sede') && <td className="td text-rs-muted">{r.sucursal_id ? op.nombresSede[r.sucursal_id] ?? '—' : '—'}</td>}
                 {ver('fecha') && <td className="td">{fechaCorta(r.fecha)}</td>}
-                {ver('hora') && <td className="td">{op.porTurno ? r.turno ?? '—' : horaCorta(r.hora)}</td>}
+                {ver('hora') && <td className="td">{op.porTurno ? r.turno ?? '—' : horaCorta(r.hora, fh)}</td>}
                 {ver('personas') && <td className="td">{r.cantidad_personas ?? '—'}{mesas[r.id] && <a href={`/mesas?fecha=${r.fecha ?? ''}`} className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav" title="Ver en el plano del salón">Mesa {mesas[r.id]}</a>}{mesaAnotada(r) && <span className="ml-2 whitespace-nowrap rounded-full bg-rs-lav/15 px-2 py-0.5 text-xs font-semibold text-rs-lav">Mesa {mesaAnotada(r)}</span>}</td>}
                 {ver('tipo') && <td className="td text-rs-muted">{labelTipo(r.tipo_reserva, op.tiposEtiquetas)}</td>}
                 {mostrarUbicacion && ver('ubicacion') && <td className="td text-rs-muted">{r.ubicacion ?? '—'}</td>}
@@ -431,7 +432,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold"><span className="text-rs-lime">#{numeroVisible(r)}</span> {r.cliente_nombre ?? '—'}{r.es_manual && <MarcaManual />}</p>
-                <p className="mt-0.5 text-sm text-rs-muted">{fechaCorta(r.fecha)} · {op.porTurno ? r.turno ?? 'sin turno' : horaCorta(r.hora)}</p>
+                <p className="mt-0.5 text-sm text-rs-muted">{fechaCorta(r.fecha)} · {op.porTurno ? r.turno ?? 'sin turno' : horaCorta(r.hora, fh)}</p>
                 <p className="text-[11px] text-rs-muted/70">Alta {fechaHoraLarga(r.creado_en, zona)}</p>
               </div>
               <div className="text-right"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></div>

@@ -14,6 +14,8 @@ import Modal from '@/components/modal'
 import { Spinner } from '@/components/ui'
 import { useAccionFormulario } from '@/components/use-accion-formulario'
 import { iniciarCarga } from '@/lib/carga'
+import { horaFmt } from '@/lib/fechas'
+import { Hora, useFormatoHora } from '@/components/zona'
 import { CajaMesa, Derecho, LADOS_SILLAS, TEMAS_SILLAS, COLOR_SILLAS_DEFECTO } from '@/components/mesa-sillas'
 import {
   ESTADOS_MESA, aMinutos, conflictoCon, deMinutos, estadoMesa, rangoCapacidad, sePuedenJuntar, seSuperponen, sugerirMesas, type Mesa, type ReservaSalon, type Salon,
@@ -119,7 +121,7 @@ function Plano({ salon, mesas, reservas, t, duracion, esHoy, seleccionadas, resa
                 (sel ? 'ring-2 ring-rs-lime ring-offset-1 ring-offset-black ' : '') + (resaltado === 'choque' ? '!border-rs-danger ' : resaltado === 'ok' ? '!border-rs-lime ' : '') + (choque ? '!border-rs-danger !bg-rs-danger/30 ' : '') + (enArrastre ? 'opacity-90 ' : '')}>
               <Derecho rot={m.rotacion}><span className="font-bold">{m.numero}</span>
               <span className="opacity-70" style={{ fontSize: '.7em' }}><Users className="mr-0.5 inline" size={9} />{rangoCapacidad(m)}</span>
-              {!editar && r && m.w >= 3 && <span className="max-w-full truncate px-1 opacity-90" style={{ fontSize: '.62em' }}>{(r.cliente_nombre ?? '').split(' ')[0]} {r.hora?.slice(0, 5)}</span>}
+              {!editar && r && m.w >= 3 && <span className="max-w-full truncate px-1 opacity-90" style={{ fontSize: '.62em' }}>{(r.cliente_nombre ?? '').split(' ')[0]} <Hora h={r.hora} vacio="" /></span>}
               {!editar && !r && estado === 'ocupada' && m.ocupada_pax && <span className="opacity-90" style={{ fontSize: '.62em' }}>{m.ocupada_pax} pers.</span>}</Derecho>
             </button></CajaMesa>
           )
@@ -147,7 +149,7 @@ function ListaMesas({ mesas, reservas, t, duracion, esHoy, seleccionadas, resalt
               <span className={'h-3 w-3 shrink-0 rounded-full ' + est.punto} aria-hidden />
               <span className="w-14 shrink-0 font-bold">{m.numero}</span>
               <span className="w-16 shrink-0 text-xs text-rs-muted"><Users size={11} className="mr-1 inline" />{rangoCapacidad(m)}{m.movil ? ' · móvil' : ''}</span>
-              <span className="min-w-0 flex-1 truncate">{est.label}{r ? <span className="text-rs-muted"> · {(r.cliente_nombre ?? 'Sin nombre').split(' ')[0]} {r.hora?.slice(0, 5)}</span> : null}{!r && estado === 'ocupada' && m.ocupada_pax ? <span className="text-rs-muted"> · {m.ocupada_pax} pers.</span> : null}</span>
+              <span className="min-w-0 flex-1 truncate">{est.label}{r ? <span className="text-rs-muted"> · {(r.cliente_nombre ?? 'Sin nombre').split(' ')[0]} <Hora h={r.hora} vacio="" /></span> : null}{!r && estado === 'ocupada' && m.ocupada_pax ? <span className="text-rs-muted"> · {m.ocupada_pax} pers.</span> : null}</span>
               <ChevronRight size={14} className="shrink-0 text-rs-muted" />
             </button>
           </li>
@@ -161,6 +163,7 @@ function ListaMesas({ mesas, reservas, t, duracion, esHoy, seleccionadas, resalt
 // Pantalla
 // ---------------------------------------------------------------------------
 export default function SalonUI({ salones, mesas, reservas, duracion, fecha, hoy, modo, puedeEscribir, puedeEstructura, puedeAdministrar, negocioId, ahoraInicial, ubicaciones, turnos, inactivos, nombreSedeElegida }: Props) {
+  const fh = useFormatoHora()
   const router = useRouter()
   const toast = useToast()
   const confirmar = useConfirm()
@@ -214,7 +217,7 @@ export default function SalonUI({ salones, mesas, reservas, duracion, fecha, hoy
     start(async () => {
       let r: ResultadoAsignacion = await asignarMesas(reserva.id, ids, false)
       if (!r.ok && r.error === 'mesa_ocupada') {
-        const lista = (r.conflictos ?? []).map((c) => `Mesa ${c.mesa}: reserva #${c.reserva_numero} (${c.cliente ?? 'sin nombre'}) a las ${c.hora}`).join('\n')
+        const lista = (r.conflictos ?? []).map((c) => `Mesa ${c.mesa}: reserva #${c.reserva_numero} (${c.cliente ?? 'sin nombre'}) a las ${horaFmt(c.hora, fh)}`).join('\n')
         if (!(await confirmar({ titulo: 'Hay mesas ocupadas a esa hora', texto: lista + '\n\n¿Asignar igual?', confirmar: 'Asignar igual', peligro: true }))) return
         r = await asignarMesas(reserva.id, ids, true)
       }
@@ -319,7 +322,7 @@ export default function SalonUI({ salones, mesas, reservas, duracion, fecha, hoy
 
       {asignando && (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-rs-lime/40 bg-rs-lime/10 px-3 py-2 text-sm">
-          <span>Asignando mesa a la reserva <b>#{(asignando.reserva.numero_sede ?? asignando.reserva.numero)}</b> · {asignando.reserva.cliente_nombre ?? 'Sin nombre'} · {asignando.reserva.cantidad_personas ?? '?'} pers. · {asignando.reserva.hora?.slice(0, 5) ?? 'a coordinar'}.</span>
+          <span>Asignando mesa a la reserva <b>#{(asignando.reserva.numero_sede ?? asignando.reserva.numero)}</b> · {asignando.reserva.cliente_nombre ?? 'Sin nombre'} · {asignando.reserva.cantidad_personas ?? '?'} pers. · <Hora h={asignando.reserva.hora} vacio="a coordinar" />.</span>
           <span className="text-rs-muted">Tocá las mesas (podés elegir varias para juntarlas): <b className="text-rs-text">{asignando.ids.length ? asignando.ids.map((i) => nombreMesa.get(i)).join(' + ') : 'ninguna'}</b>{asignando.ids.length ? ` · ${mesas.filter((m) => asignando.ids.includes(m.id)).reduce((s, m) => s + (m.capacidad ?? 0), 0)} lugares` : ''}</span>
           <span className="ml-auto flex gap-1.5">
             <button type="button" onClick={sugerir} className="btn btn-sm"><Sparkles size={13} />Sugerir</button>
@@ -408,7 +411,7 @@ function PanelMesa({ mesa, reservas, t, duracion, esHoy, puedeEscribir, pend, pa
       {rs.map((r) => (
         <div key={r.id} className="space-y-2 rounded-md bg-rs-raised/50 p-3 text-sm">
           <p className="font-semibold">#{(r.numero_sede ?? r.numero)} · {r.cliente_nombre ?? 'Sin nombre'}</p>
-          <p className="text-rs-muted">{r.hora?.slice(0, 5) ?? 'A coordinar'} · {r.cantidad_personas ?? '?'} personas{r.mesas.length > 1 ? ` · mesas ${r.mesas.map((i) => nombreMesa.get(i)).join(' + ')}` : ''}</p>
+          <p className="text-rs-muted"><Hora h={r.hora} vacio="A coordinar" /> · {r.cantidad_personas ?? '?'} personas{r.mesas.length > 1 ? ` · mesas ${r.mesas.map((i) => nombreMesa.get(i)).join(' + ')}` : ''}</p>
           {r.observaciones && <p className="text-xs text-rs-warn">📝 {r.observaciones}</p>}
           <BotonesServicio r={r} esHoy={esHoy} puedeEscribir={puedeEscribir} pend={pend} onServicio={onServicio} />
           {puedeEscribir && <button type="button" onClick={() => onAsignar(r)} className="btn btn-sm">Cambiar mesa</button>}
@@ -438,7 +441,7 @@ function ListaReservas({ reservas, nombreMesa, esHoy, puedeEscribir, pend, asign
             return (
               <li key={r.id} className={'space-y-1.5 py-2.5 text-sm ' + (asignandoId === r.id ? 'rounded-md bg-rs-lime/10 px-2' : '')}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold tabular-nums">{r.hora?.slice(0, 5) ?? '—'} <span className="font-normal text-rs-muted">#{(r.numero_sede ?? r.numero)}</span></span>
+                  <span className="font-semibold tabular-nums"><Hora h={r.hora} /> <span className="font-normal text-rs-muted">#{(r.numero_sede ?? r.numero)}</span></span>
                   <span className="flex items-center gap-1.5">{e && <span className={'badge ' + e.c}>{e.t}</span>}<span className="text-xs text-rs-muted"><Users size={11} className="mr-0.5 inline" />{r.cantidad_personas ?? '?'}</span></span>
                 </div>
                 <p className="truncate">{r.cliente_nombre ?? 'Sin nombre'}{r.ubicacion ? <span className="text-xs text-rs-muted"> · {r.ubicacion}</span> : null}</p>

@@ -2,7 +2,7 @@ import { TarjetaShow } from '@/components/tarjeta-show'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { urlImagen } from '@/lib/carta'
-import { hoyEn } from '@/lib/fechas'
+import { formatoHoraDe, hoyEn } from '@/lib/fechas'
 import { iconosMarca, normalizarMarca, origenCrm, urlAbsoluta, variablesMarca, type Marca } from '@/lib/marca'
 import { resolverModulos } from '@/lib/modulos'
 import { origenPublico } from '@/lib/origen-reservas'
@@ -30,7 +30,7 @@ async function cargar(slug: string) {
   const m = normalizarMarca(web?.marca)
   const marca: Marca = { ...m, logo_url: urlAbsoluta(m.logo_url), ornamento_url: urlAbsoluta(m.ornamento_url) }
   const sePuedeReservar = modulos.reservas && web?.activo === true   // el botón "Reservar mesa" solo si el sitio de reservas está abierto
-  return { nombre: negocio.nombre as string, shows: (shows ?? []) as Show[], nombreUbic, marca, sePuedeReservar }
+  return { zona: negocio.zona_horaria as string, nombre: negocio.nombre as string, shows: (shows ?? []) as Show[], nombreUbic, marca, sePuedeReservar }
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -68,7 +68,7 @@ export default async function ShowsPublicosPage({ params }: { params: Promise<{ 
               const ubic = s.ubicacion_id ? d.nombreUbic.get(s.ubicacion_id) ?? null : null
               return (
                 <li key={s.id}>
-                  <TarjetaShow show={{ titulo: s.titulo, descripcion: s.descripcion, img: urlImagen(s.imagen_path), hora: s.hora, ubicacion: ubic, modalidad: s.modalidad, enlace: s.enlace, turnos: s.turnos ?? [] }} fecha={s.fecha}
+                  <TarjetaShow formato={formatoHoraDe(d.zona)} show={{ titulo: s.titulo, descripcion: s.descripcion, img: urlImagen(s.imagen_path), hora: s.hora, ubicacion: ubic, modalidad: s.modalidad, enlace: s.enlace, turnos: s.turnos ?? [] }} fecha={s.fecha}
                     // dirección completa: la cartelera también se publica en otro dominio (eventos.ristosuite.app), que no tiene /reservar
                     reservarHref={s.modalidad === 'reserva' && d.sePuedeReservar ? origenPublico(origenCrm()) + enlaceReservaShow(slug, s, ubic) : null} />
                 </li>

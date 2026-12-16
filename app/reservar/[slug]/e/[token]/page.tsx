@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { estiloFuente } from '@/lib/fuentes-marca'
+import { formatoHoraDe, horaFmt } from '@/lib/fechas'
 import { traducir, varianteDe } from '@/lib/idioma'
 import { urlAbsoluta, variablesMarca } from '@/lib/marca'
 import { fechaHablada, textoVence, nombreDePila, mensajeConfirmacion } from '@/lib/lista-espera'
@@ -37,7 +38,7 @@ export default async function Pagina({ params }: { params: Promise<{ slug: strin
             <>
               <h1 className="text-center text-xl font-bold">¡Se liberó un lugar, {nombreDePila(w.nombre!)}!</h1>
               <div className="card space-y-1 p-4 text-sm">
-                <p><span className="text-rs-muted">Día:</span> <b>{fechaHablada(w.fecha!)}</b> · {w.hora}</p>
+                <p><span className="text-rs-muted">Día:</span> <b>{fechaHablada(w.fecha!)}</b> · {horaFmt(w.hora!, formatoHoraDe(sitio.negocio.zona_horaria))}</p>
                 <p><span className="text-rs-muted">Personas:</span> <b>{w.personas}</b>{w.ubicacion ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{w.ubicacion}</b></> : null}</p>
               </div>
               <p className="text-center text-sm">Te lo guardamos hasta <b>{textoVence(w.vence!, w.hoy!)}</b>.</p>

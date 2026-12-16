@@ -2,7 +2,7 @@
 
 import type { CfgSitio } from '@/lib/cfg-sitio'
 import { sinTildes } from '@/lib/validar'
-import { fechaLarga } from '@/lib/fechas'
+import { fechaLarga, horaFmt, type FormatoHora } from '@/lib/fechas'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, Clock, MessageCircle, Minus, Plus, Users } from 'lucide-react'
@@ -39,6 +39,8 @@ interface Props {
   sinWhatsappNegocio?: boolean
   /** Cómo se le habla al cliente según el país del negocio (voseo por defecto). */
   variante?: Variante
+  /** Cómo se escriben las horas: 24 h (20:30) por defecto; en Perú, 12 h (8:30 p. m.). */
+  formato?: FormatoHora
   /** Tipos que ese día no tienen ningún turno, por sede ('*' si no hay sedes) y fecha: no se ofrecen. */
   sinTurno?: Record<string, Record<string, string[]>>
   /** Módulo "Lista de espera": con horarios completos se ofrece anotarse. */
@@ -88,8 +90,9 @@ async function conLimite<T>(llamada: Promise<T>, ms: number): Promise<T | 'tiemp
   try { return await Promise.race([llamada, espera]) } finally { clearTimeout(t) }
 }
 
-export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', listaEspera = false, demo = false }: Props) {
+export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsappNegocio = false, slug, nombre, ubicaciones: ubicacionesTodas, sedes, tipos: tiposBase, shows = [], cerrados, avisos = {}, cfg: cfgBase, porSede = {}, redirecciones = {}, hermanas = [], selectorSutil = false, hoy, whatsapp, marca, logoRisto, tituloSitio, subtituloSitio, variante = 'voseo', formato = '24', listaEspera = false, demo = false }: Props) {
   const tr = (t: string) => traducir(variante, t)
+  const verHora = (h: string) => horaFmt(h, formato)
   const [fecha, setFecha] = useState(sumarDias(hoy, 1))
   const [personas, setPersonas] = useState(Math.min(Math.max(2, cfgBase.personas_min), cfgBase.personas_max))
   // Sedes: el negocio con sedes elige primero la sede y de ahí sale todo (WhatsApp, ubicaciones, plano, horarios, aforo). Con una sola sede ofrecida se elige sola.
@@ -323,6 +326,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
   const campo = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }))
   // turnos sin hora: el cliente ve el nombre del turno (Almuerzo, Cena) en lugar del horario
   const cuando = (h: string) => cuandoTexto(h, slots, turnos)
+  const cuandoVista = (h: string) => { const c = cuando(h); return c === h ? verHora(h) : c }   // lo que se lee en pantalla; el mensaje de WhatsApp sigue en 24 h
   const fechaTxt = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })
   // La reserva se registra recién cuando el cliente manda el mensaje por WhatsApp (como el pedido de Toque): acá solo hay una solicitud en espera.
   // El código del mensaje es lo que une el mensaje con la solicitud; el teléfono es el de quien escribe, por eso no lo pedimos en el formulario.
@@ -350,7 +354,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
           {resultado.numero != null && <p className="text-3xl font-bold tracking-widest text-rs-lime" aria-label="Número de reserva">#{resultado.numero}</p>}
           <div className="card space-y-1 p-4 text-left text-sm">
             {resultado.sede && <p><span className="text-rs-muted">Sede:</span> <b>{resultado.sede}</b></p>}
-            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuando(resultado.hora)}</p>
+            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuandoVista(resultado.hora)}</p>
             <p><span className="text-rs-muted">Personas:</span> <b>{resultado.personas}</b>{resultado.ubicacion ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{ubicTexto(resultado.ubicacion)}</b></> : null}</p>
             {(resultado.mesas || puedeElegir) && <p><span className="text-rs-muted">Mesa:</span> <b>{resultado.mesas ? tr(`Mesa ${resultado.mesas} (la confirmamos con vos)`) : 'La elige un asesor'}</b></p>}
             {form.telefono.trim() && <p><span className="text-rs-muted">Teléfono:</span> <b>{form.telefono.trim()}</b></p>}
@@ -376,7 +380,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
           <p className="text-3xl font-bold tracking-widest text-rs-lime" aria-label="Tu código">{resultado.codigo}</p>
           <div className="card space-y-1 p-4 text-left text-sm">
             {resultado.sede && <p><span className="text-rs-muted">Sede:</span> <b>{resultado.sede}</b></p>}
-            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuando(resultado.hora)}</p>
+            <p><span className="text-rs-muted">Día:</span> <b className="capitalize">{fechaTxt(resultado.fecha)}</b> · {cuandoVista(resultado.hora)}</p>
             <p><span className="text-rs-muted">Personas:</span> <b>{resultado.personas}</b>{(resultado.ubicacion || cualquiera) && !automatica ? <> · <span className="text-rs-muted">Ubicación:</span> <b>{resultado.ubicacion ?? etiquetaCualquiera}</b></> : null}</p>
             {(resultado.mesas || puedeElegir) && <p><span className="text-rs-muted">Mesa:</span> <b>{resultado.mesas ? tr(`Mesa ${resultado.mesas} (la confirmamos con vos)`) : 'La elige un asesor'}</b></p>}
           </div>
@@ -462,7 +466,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
               </ul>
             </div>
           )}
-          {showsDelDia.map((s) => <TarjetaShow key={s.id} show={s} aviso="Ese día hay show" />)}
+          {showsDelDia.map((s) => <TarjetaShow key={s.id} show={s} aviso="Ese día hay show" formato={formato} />)}
           {ubicaciones.length > 0 && !automatica && <div><span className="label">Ubicación</span><div className="flex flex-wrap gap-2">{ubicaciones.map((u) => { const llena = completas.includes(u); return <button key={u} type="button" disabled={llena && !listaEspera} onClick={() => { ubicDeEnlace.current = false; setUbicacion(u); setSel([]); setModo(puedeElegir ? null : 'asesor') }} aria-pressed={ubicacion === u} title={llena ? 'Completo ese día' : undefined} className={chip(ubicacion === u) + (llena ? ' opacity-50' + (listaEspera ? '' : ' cursor-not-allowed') : '')}><span className={llena ? 'line-through' : ''}>{u}</span>{llena && <span className="ml-1.5 text-[10px] font-semibold uppercase">Completo</span>}</button> })}{ofreceCualquiera && <button type="button" onClick={() => { setUbicacion('*'); setSel([]); setModo('asesor') }} aria-pressed={cualquiera} className={chip(cualquiera)}>{etiquetaCualquiera}</button>}</div></div>}
           {tipos.length === 0 && <p role="status" className="rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{tr('Ese día no hay reservas disponibles por acá. Probá con otro día.')}</p>}
           {tipos.length > 1 && <div><span className="label">Tipo de reserva</span><div className="flex flex-wrap gap-2">{tipos.map((t) => <button key={t.value} type="button" onClick={() => { tipoPedido.current = null; setSinElegirTipo(false); setTipo(t.value) }} aria-pressed={!sinTipo && tipo === t.value} className={chip(!sinTipo && tipo === t.value)}>{t.label}</button>)}</div></div>}
@@ -501,7 +505,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
                 <HorariosAgrupados slots={slots ?? []} turnos={turnos} cargando={cargandoSlots} renderSlot={(s, texto) => (
                   <button key={s.hora} type="button" disabled={!s.disponible} onClick={() => { setHora(s.hora); setModo(cualquiera || !puedeElegir ? 'asesor' : null); setSel([]) }} aria-pressed={hora === s.hora}
                     className={chip(hora === s.hora) + (s.disponible ? '' : ' cursor-not-allowed line-through opacity-50') + (s.aviso && s.disponible ? ' !h-auto min-h-9 py-1' : '')} title={s.disponible ? s.aviso : MOTIVO[s.motivo ?? 'fuera_de_rango']}>
-                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{texto ?? s.hora}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : (texto ?? s.hora)}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
+                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{texto ?? verHora(s.hora)}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : (texto ?? verHora(s.hora))}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
                   </button>
                 )} />
                 {cfg.tolerancia_min && slots && slots.length > 0 && <p data-tolerancia className="mt-2 flex items-center gap-1.5 text-xs text-rs-muted"><Clock size={13} className="shrink-0" />Tolerancia: {cfg.tolerancia_min} minutos. Pasado ese tiempo desde el horario reservado, la mesa puede liberarse.</p>}
@@ -594,7 +598,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
               <AvisoLluvia slug={slug} fecha={fecha} hora={hora} personas={personas} ubicacion={ubicacion} sede={sedeId} />
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuando(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{menuElegido ? ` · ${menuElegido.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
+              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuandoVista(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{menuElegido ? ` · ${menuElegido.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
               <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
               <p className="text-center text-xs text-rs-muted">{sinWA ? 'Tu reserva queda registrada y sujeta a confirmación del local.' : tr('No te pedimos el teléfono: usamos el de tu WhatsApp. La reserva se registra cuando nos mandás el mensaje.')}</p>
             </form>

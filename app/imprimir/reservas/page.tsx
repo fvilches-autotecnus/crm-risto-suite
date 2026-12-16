@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getContexto } from '@/lib/context'
-import { fechaCorta, fechaHoraLarga, fechaLarga, hoyEn } from '@/lib/fechas'
+import { fechaCorta, fechaHoraLarga, fechaLarga, formatoHoraDe, horaFmt, hoyEn } from '@/lib/fechas'
 import { mesasPorReserva } from '@/lib/mesas-servidor'
 import { labelTipo, RESERVA_COLS, type Reserva } from '@/lib/reservas'
 import { cargarPorTurno, conTurno } from '@/lib/turnos-servidor'
@@ -32,7 +32,7 @@ export default async function HojaReservas({ searchParams }: { searchParams: Pro
   const estadoCorto: Record<string, string> = { nueva: 'Sin confirmar', sin_revisar: 'Sin revisar', en_revision: 'En revisión', confirmada: 'Confirmada', pendiente_pago: 'Falta pago', revisar_pago: 'Revisar pago' }
   // negocios sin horarios: la hoja se agrupa por turno
   const porTurno = await cargarPorTurno(ctx.supabase, ctx.negocio.id)
-  const grupo = (r: Reserva & { turno?: string | null }) => (porTurno ? r.turno ?? 'Sin turno' : r.hora ? r.hora.slice(0, 5) : 'Sin hora')
+  const grupo = (r: Reserva & { turno?: string | null }) => (porTurno ? r.turno ?? 'Sin turno' : r.hora ? horaFmt(r.hora, formatoHoraDe(ctx.negocio.zona_horaria)) : 'Sin hora')
   const filas = conTurno(reservas, porTurno)
   if (porTurno) filas.sort((a, b) => ordenTurno(porTurno, a.turno) - ordenTurno(porTurno, b.turno))
   const grupos = [...new Set(filas.map(grupo))]

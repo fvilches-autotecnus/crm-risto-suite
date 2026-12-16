@@ -7,7 +7,7 @@ import { consultarHorarios, consultarPlano, pedirAccionReserva, type MesaWeb, ty
 import { Adorno, Banner, PieRisto, PlanoWeb } from '@/components/reservar-publico'
 import type { Marca } from '@/lib/marca'
 import { avisoCapacidadMinima } from '@/lib/capacidad-minima'
-import { fechaCorta } from '@/lib/fechas'
+import { fechaCorta, horaFmt, type FormatoHora } from '@/lib/fechas'
 import { bloqueoPorCapacidad, conBloqueos } from '@/lib/mesas'
 import { HorariosAgrupados } from '@/components/horarios-agrupados'
 import { cuandoTexto, type TurnoPublico } from '@/lib/turnos-web'
@@ -26,8 +26,9 @@ const MOTIVO: Record<string, string> = { completo: 'Completo', pasado: 'Ya pasó
 const ESTADO: Record<string, string> = { nueva: 'Pendiente de confirmación', sin_revisar: 'En revisión', en_revision: 'En revisión', confirmada: 'Confirmada', pendiente_pago: 'Pendiente de pago', revisar_pago: 'Pago en revisión', cancelada: 'Cancelada', no_show: 'No asistió' }
 
 /** Ver, cancelar o modificar una reserva desde su link. Pedirlo NO cambia nada: se arma un mensaje de WhatsApp y el cambio se aplica cuando llega desde el teléfono de la reserva. */
-export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo', ubicacionAutomatica = false, marca, logoRisto }: { marca?: Marca; logoRisto?: string; slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante; ubicacionAutomatica?: boolean }) {
+export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [], variante = 'voseo', formato = '24', ubicacionAutomatica = false, marca, logoRisto }: { marca?: Marca; logoRisto?: string; slug: string; codigo: string; info: InfoReserva; hoy: string; cerrados?: string[]; variante?: Variante; formato?: FormatoHora; ubicacionAutomatica?: boolean }) {
   const tr = (t: string) => traducir(variante, t)
+  const verHora = (h: string) => horaFmt(h, formato)
   const r = info.reserva
   const [modo, setModo] = useState<'cancelar' | 'modificar' | null>(null)
   const [fecha, setFecha] = useState(r.fecha)
@@ -145,7 +146,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
       <main className="mx-auto max-w-lg space-y-4 px-4 py-6">
         <section className="card space-y-1 p-4 text-sm">
           <p className="text-lg font-bold"><span className="text-rs-lime">#{r.numero}</span> · {r.nombre}</p>
-          <p><CalendarClock size={14} className="mr-1 inline text-rs-muted" /><b className="capitalize">{fechaTxt(r.fecha)}</b>{r.turno ? ` · ${r.turno}` : r.hora ? ` · ${r.hora}` : ''}</p>
+          <p><CalendarClock size={14} className="mr-1 inline text-rs-muted" /><b className="capitalize">{fechaTxt(r.fecha)}</b>{r.turno ? ` · ${r.turno}` : r.hora ? ` · ${verHora(r.hora)}` : ''}</p>
           <p><Users size={14} className="mr-1 inline text-rs-muted" />{r.personas ?? '—'} personas{r.sede ? ` · ${r.sede}` : ''}{r.ubicacion && !automatica ? ` · ${r.ubicacion}` : ''}</p>
           {info.mesas && <p className="text-sm"><span className="text-rs-muted">Mesa:</span> <b>{info.mesas}</b></p>}
           <p className="text-xs text-rs-muted">Estado: <b className="text-rs-text">{ESTADO[r.estado] ?? r.estado}</b></p>
@@ -195,7 +196,7 @@ export default function GestionarReserva({ slug, codigo, info, hoy, cerrados = [
                 <HorariosAgrupados slots={slots ?? []} turnos={turnos} forzarAbierto={(s) => fecha === r.fecha && s.hora === r.hora && igualUbic} renderSlot={(s, texto) => (
                   <button key={s.hora} type="button" disabled={!s.disponible} onClick={() => setHora(s.hora)} aria-pressed={hora === s.hora}
                     className={'inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-medium transition ' + (hora === s.hora ? 'border-rs-lime/70 bg-rs-lime/15 font-semibold text-rs-lime' : 'border-rs-control text-rs-muted hover:border-rs-lime/40 hover:text-rs-text') + (s.disponible ? '' : ' cursor-not-allowed line-through opacity-50') + (s.aviso && s.disponible ? ' !h-auto min-h-9 py-1' : '')} title={s.disponible ? s.aviso : undefined}>
-                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{texto ?? s.hora}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : (texto ?? s.hora)}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
+                    {s.aviso && s.disponible ? <span className="flex flex-col items-center leading-tight"><span>{texto ?? verHora(s.hora)}</span><span className="text-[10px] font-semibold text-rs-warn">{s.aviso}</span></span> : (texto ?? verHora(s.hora))}{!s.disponible && <span className="ml-1.5 text-[10px] font-semibold uppercase no-underline">{MOTIVO[s.motivo ?? 'fuera_de_rango']}</span>}
                   </button>
                 )} />
                 {!slots && !error && <p className="text-sm text-rs-muted">Buscando horarios…</p>}

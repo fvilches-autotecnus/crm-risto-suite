@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import GestionarReserva, { type InfoReserva } from '@/components/gestionar-reserva'
-import { hoyEn } from '@/lib/fechas'
+import { formatoHoraDe, hoyEn } from '@/lib/fechas'
 import { estiloFuente } from '@/lib/fuentes-marca'
 import { varianteDe } from '@/lib/idioma'
 import { iconosMarca, origenCrm, urlAbsoluta, variablesMarca, type Marca } from '@/lib/marca'
@@ -57,5 +57,5 @@ export default async function ReservaPage({ params }: Params) {
   const porTurno = neg?.id ? await cargarPorTurno(admin, neg.id as string) : null
   if (porTurno) info.reserva.turno = turnoDe(porTurno, info.reserva)
   const cerr = ((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}
-  return conMarca(<GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} ubicacionAutomatica={cfgWeb?.ubicacion_automatica === true} marca={marca} logoRisto={`${origenCrm()}/logo.jpeg`} />)
+  return conMarca(<GestionarReserva slug={slug} codigo={codigo} info={info} cerrados={cerr[info.reserva.sede_id ?? '*'] ?? cerr['*'] ?? []} hoy={hoyEn((neg?.zona_horaria as string | undefined) ?? undefined)} variante={varianteDe(neg?.zona_horaria as string | undefined)} formato={formatoHoraDe(neg?.zona_horaria as string | undefined)} ubicacionAutomatica={cfgWeb?.ubicacion_automatica === true} marca={marca} logoRisto={`${origenCrm()}/logo.jpeg`} />)
 }

@@ -1,5 +1,5 @@
 import { Clock, MapPin } from 'lucide-react'
-import { fechaLarga, horaCorta } from '@/lib/fechas'
+import { fechaLarga, horaHs, type FormatoHora } from '@/lib/fechas'
 import { modalidadDe, type ModalidadShow } from '@/lib/shows'
 
 /** Lo que muestra la tarjeta de un show (la cartelera pública y el sitio de reservas usan la misma). */
@@ -24,7 +24,7 @@ export function botonesShow(s: Pick<DatosTarjetaShow, 'modalidad' | 'enlace'>, r
  * Tarjeta de un show. En la cartelera (`fecha` + `reservarHref`) muestra el día y el botón de reservar;
  * en el sitio de reservas (`aviso`) va con marco, el aviso “Ese día hay show” y sin fecha (el cliente ya eligió el día).
  */
-export function TarjetaShow({ show: s, fecha, reservarHref = null, aviso }: { show: DatosTarjetaShow; fecha?: string; reservarHref?: string | null; aviso?: string }) {
+export function TarjetaShow({ show: s, fecha, reservarHref = null, aviso, formato = '24' }: { formato?: FormatoHora; show: DatosTarjetaShow; fecha?: string; reservarHref?: string | null; aviso?: string }) {
   const enSitio = !!aviso
   const botones = botonesShow(s, reservarHref)
   const clase = 'inline-flex items-center justify-center rounded-rs font-semibold transition ' + (enSitio ? 'h-9 px-3.5 text-sm' : 'h-10 px-4 text-sm')
@@ -37,7 +37,7 @@ export function TarjetaShow({ show: s, fecha, reservarHref = null, aviso }: { sh
         <p className={'flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-rs-muted ' + (enSitio ? '' : 'mt-1')}>
           {fecha && <span className="capitalize">{fechaLarga(fecha)}</span>}
           {!!s.turnos?.length && <span className="inline-flex items-center gap-1" data-turno-show><Clock size={13} />{s.turnos.join(' y ')}</span>}
-          {s.hora && <span className="inline-flex items-center gap-1"><Clock size={13} />{horaCorta(s.hora)} hs</span>}
+          {s.hora && <span className="inline-flex items-center gap-1"><Clock size={13} />{horaHs(s.hora, formato)}</span>}
           <span className="inline-flex items-center gap-1"><MapPin size={13} />{s.ubicacion ?? 'Todo el local'}</span>
         </p>
         {s.descripcion && <p className={'whitespace-pre-line text-sm ' + (enSitio ? '' : 'mt-3')}>{s.descripcion}</p>}

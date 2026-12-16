@@ -58,8 +58,25 @@ export function fechaCorta(fecha: string | null): string {
   return `${d}${SEP_FECHA}${m}${SEP_FECHA}${y}`
 }
 
-export function horaCorta(hora: string | null): string {
-  return hora ? hora.slice(0, 5) : '—'
+/** Cómo se escriben las horas a las personas: 24 h (20:30) o 12 h (8:30 p. m.). */
+export type FormatoHora = '12' | '24'
+/** Perú se lee en 12 h; el resto de los negocios, en 24 h. Sale de la zona horaria del negocio, igual que el voseo o el tuteo (lib/idioma.ts). */
+export const formatoHoraDe = (zona: string | null | undefined): FormatoHora => (zona === 'America/Lima' ? '12' : '24')
+
+/** "20:30" → "8:30 p. m." (12 h) o "20:30" (24 h). Acepta "20:30:00". Si no es una hora, la devuelve tal cual. */
+export function horaFmt(hora: string, formato: FormatoHora = '24'): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hora)
+  if (!m) return hora
+  if (formato !== '12') return m[1].padStart(2, '0') + ':' + m[2]
+  const h = Number(m[1])
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h >= 12 ? 'p. m.' : 'a. m.'}`
+}
+
+/** "21:00 hs" (24 h) o "9:00 p. m." (12 h). */
+export const horaHs = (hora: string, formato: FormatoHora = '24'): string => (formato === '12' ? horaFmt(hora, '12') : horaFmt(hora, '24') + ' hs')
+
+export function horaCorta(hora: string | null, formato: FormatoHora = '24'): string {
+  return hora ? horaFmt(hora, formato) : '—'
 }
 
 /** 21-10-2026 19:45 (para columnas "Alta") */

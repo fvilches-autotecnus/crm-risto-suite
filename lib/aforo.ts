@@ -3,7 +3,7 @@ import type { Contexto } from '@/lib/context'
 import { createAdminClient } from '@/lib/supabase/server'
 import { ESTADOS_OCUPAN } from '@/lib/reservas'
 import { textoDias } from '@/lib/dias'
-import { fechaCorta } from '@/lib/fechas'
+import { fechaCorta, type FormatoHora } from '@/lib/fechas'
 import { cargarPorTurno } from '@/lib/turnos-servidor'
 import { horaDeTurno, textoFranja, type TurnoElegible } from '@/lib/turnos-web'
 
@@ -27,7 +27,7 @@ export interface UsoAforo extends ReglaAforo { usado: number; confirmado: number
 const hms = (h: string) => (h.length === 5 ? h + ':00' : h)
 
 /** Turno de una regla: su franja horaria ("20:30–21:00", o el nombre del turno en negocios sin horarios) o "Todo el día". Sirve para agrupar el aforo del dashboard. */
-export const turnoRegla = (r: Pick<ReglaAforo, 'hora_desde' | 'hora_hasta' | 'incluye_hasta'>, porTurno?: TurnoElegible[] | null): string => textoFranja(porTurno, r.hora_desde, r.hora_hasta, r.incluye_hasta === true) ?? 'Todo el día'
+export const turnoRegla = (r: Pick<ReglaAforo, 'hora_desde' | 'hora_hasta' | 'incluye_hasta'>, porTurno?: TurnoElegible[] | null, formato: FormatoHora = '24'): string => textoFranja(porTurno, r.hora_desde, r.hora_hasta, r.incluye_hasta === true, formato) ?? 'Todo el día'
 
 /** Con `conHora = false` devuelve solo el "dónde" (sede, ubicación, días, fechas), sin la franja: para mostrarla aparte, como título del turno. */
 export function etiquetaRegla(r: Pick<ReglaAforo, 'sucursal_id' | 'ubicacion' | 'hora_desde' | 'hora_hasta' | 'dias_semana' | 'fecha_desde' | 'fecha_hasta' | 'incluye_hasta'>, nombreSede: (id: string) => string, conHora = true, porTurno?: TurnoElegible[] | null): string {

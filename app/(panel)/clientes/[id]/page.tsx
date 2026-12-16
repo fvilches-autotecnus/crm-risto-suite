@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { getContexto } from '@/lib/context'
-import { fechaCorta, fechaHoraCorta, horaCorta } from '@/lib/fechas'
+import { fechaCorta, fechaHoraCorta, formatoHoraDe, horaCorta } from '@/lib/fechas'
 import { cargarPorTurno } from '@/lib/turnos-servidor'
 import { turnoDe } from '@/lib/turnos-web'
 import { ESTADOS_PEDIDO, dinero, labelEntrega } from '@/lib/pedidos'
@@ -227,7 +227,7 @@ export default async function ClienteDetalle({ params }: { params: Promise<{ id:
                 <tr key={r.id} className="border-b border-rs-border/60 last:border-0">
                   <td className="td font-semibold text-rs-lime">#{r.numero_sede ?? r.numero}</td>
                   <td className="td">{fechaCorta(r.fecha)}</td>
-                  <td className="td">{porTurno ? turnoDe(porTurno, r) ?? '—' : horaCorta(r.hora)}</td>
+                  <td className="td">{porTurno ? turnoDe(porTurno, r) ?? '—' : horaCorta(r.hora, formatoHoraDe(negocio.zona_horaria))}</td>
                   <td className="td">{r.cantidad_personas ?? '—'}</td>
                   <td className="td text-rs-muted">{labelTipo(r.tipo_reserva, etiquetasTipo)}</td>
                   <td className="td"><EstadoBadge estado={r.estado} /></td>

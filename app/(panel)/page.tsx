@@ -7,7 +7,7 @@ import { AforoLista, Tile } from '@/components/dashboard-ui'
 import { NuevaReservaBtn, ReservasTabla } from '@/components/reservas-ui'
 import { cargarReglas, etiquetaRegla, personasPorTurno, turnoRegla, usoPorRegla } from '@/lib/aforo'
 import { getContexto } from '@/lib/context'
-import { fechaLarga, hoyEn, inicioSemana, sumarDias, zonaOk } from '@/lib/fechas'
+import { fechaLarga, formatoHoraDe, hoyEn, inicioSemana, sumarDias, zonaOk } from '@/lib/fechas'
 import { ESTADOS_OCUPAN, RESERVA_COLS, ocupaLugar, type EstadoReserva, type Reserva } from '@/lib/reservas'
 import { cargarOpciones } from '@/lib/sedes'
 import { conTurno } from '@/lib/turnos-servidor'
@@ -75,13 +75,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // Se agrupa por turno (franja horaria, en orden del día; "Todo el día" primero) y dentro de cada turno se separa por ubicación
   const nombreSede = (id: string) => ctx.sedesTodas.find((x) => x.id === id)?.nombre ?? '—'
   const filasAforo = uso
-    .map((u) => ({ etiqueta: u.etiqueta, detalle: etiquetaRegla(u, nombreSede, false), turno: turnoRegla(u, op.porTurno), ordenTurno: u.hora_desde ?? '', usado: u.usado, confirmado: u.confirmado, maximo: u.maximo }))
+    .map((u) => ({ etiqueta: u.etiqueta, detalle: etiquetaRegla(u, nombreSede, false), turno: turnoRegla(u, op.porTurno, formatoHoraDe(negocio.zona_horaria)), ordenTurno: u.hora_desde ?? '', usado: u.usado, confirmado: u.confirmado, maximo: u.maximo }))
     .sort((a, b) => a.ordenTurno.localeCompare(b.ordenTurno) || a.turno.localeCompare(b.turno) || a.detalle.localeCompare(b.detalle, 'es'))
 
   const alertaAforo = (await cargarConfigReservas(ctx)).alerta_aforo_pct
   const alertas: { texto: string; tono: 'warn' | 'danger' }[] = []
   for (const b of bloqueos ?? []) {
-    alertas.push({ tono: 'warn', texto: `Fecha bloqueada${b.ubicaciones?.length ? ` en ${b.ubicaciones.join(', ')}` : ''}${b.hora_desde ? ` (${textoFranja(op.porTurno, b.hora_desde, b.hora_hasta)})` : ''}${b.motivo ? `: ${b.motivo}` : ''}` })
+    alertas.push({ tono: 'warn', texto: `Fecha bloqueada${b.ubicaciones?.length ? ` en ${b.ubicaciones.join(', ')}` : ''}${b.hora_desde ? ` (${textoFranja(op.porTurno, b.hora_desde, b.hora_hasta, false, formatoHoraDe(negocio.zona_horaria))})` : ''}${b.motivo ? `: ${b.motivo}` : ''}` })
   }
   for (const f of filasAforo) {
     const pct = Math.round((f.usado / f.maximo) * 100)

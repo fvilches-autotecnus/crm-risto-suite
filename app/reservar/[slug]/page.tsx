@@ -3,7 +3,7 @@ import { CLAVES_CFG_SEDE, COLUMNAS_CFG_SITIO, cfgSitio } from '@/lib/cfg-sitio'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import ReservarPublico from '@/components/reservar-publico'
-import { hoyEn } from '@/lib/fechas'
+import { formatoHoraDe, hoyEn } from '@/lib/fechas'
 import { traducir, varianteDe } from '@/lib/idioma'
 import { resolverModulos } from '@/lib/modulos'
 import { iconosMarca, origenCrm, urlAbsoluta, variablesMarca } from '@/lib/marca'
@@ -143,7 +143,7 @@ export default async function ReservarPage({ params }: { params: Promise<{ slug:
     {vars && <style>{`:root{${Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';')}}`}</style>}
     <ReservarPublico demo={slugNegocio === SLUG_DEMO} slug={slugNegocio} listaEspera={resolverModulos(negocio.modulos).lista_espera} sinWhatsappNegocio={sinWaNegocio} marca={{ ...marca, logo_url: urlAbsoluta(marca.logo_url), ornamento_url: urlAbsoluta(marca.ornamento_url), videos: marca.videos?.map((v) => urlAbsoluta(v) as string) ?? null, video_poster: urlAbsoluta(marca.video_poster) }} logoRisto={`${origenCrm()}/logo.jpeg`} nombre={sitio.nombre} tituloSitio={sitio.titulo} subtituloSitio={sitio.subtitulo} ubicaciones={(ubs ?? []).filter((u) => !esComodin(u.nombre as string)).map((u) => ({ nombre: u.nombre as string, sucursal_id: (u.sucursal_id as string | null) ?? null }))} sedes={tieneSedes ? sedes : []} tipos={tipos} shows={showsWeb} porSede={porSede} redirecciones={redirecciones} hermanas={hermanas} selectorSutil={(negocio.modulos as Record<string, unknown> | null)?.sede_selector === 'sutil'} cerrados={((cal as { cerrados?: Record<string, string[]> } | null)?.cerrados) ?? {}} avisos={((cal as { avisos?: Record<string, { fecha: string; desde?: string; hasta?: string; motivo: string; ubicaciones?: string[] }[]> } | null)?.avisos) ?? {}} sinTurno={((cal as { sin_turno?: Record<string, Record<string, string[]>> } | null)?.sin_turno) ?? {}}
       menus={menus} cfg={cfgSitio(cfg)}
-      hoy={hoyEn(negocio.zona_horaria as string)} whatsapp={String(negocio.whatsapp_nro ?? '')} variante={varianteDe(negocio.zona_horaria as string)} />
+      hoy={hoyEn(negocio.zona_horaria as string)} whatsapp={String(negocio.whatsapp_nro ?? '')} variante={varianteDe(negocio.zona_horaria as string)} formato={formatoHoraDe(negocio.zona_horaria as string)} />
     </div>
   )
 }

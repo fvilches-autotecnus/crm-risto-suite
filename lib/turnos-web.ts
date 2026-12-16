@@ -1,3 +1,5 @@
+import { horaFmt, type FormatoHora } from '@/lib/fechas'
+
 /**
  * Turnos del sitio de reservas: grupos de horarios con nombre (Desayuno, Almuerzo, Cena…) que el sitio muestra con separadores,
  * con un corte propio opcional (el turno entero se cierra junto) y el mensaje que se ve cuando ya cerró.
@@ -169,9 +171,9 @@ export function turnosDeFranja(turnos: TurnoElegible[], desde: string | null, ha
 }
 
 /** Una franja como se muestra: el turno en los negocios sin horarios y, si no, "20:00–22:00". null = todo el día. */
-export function textoFranja(porTurno: TurnoElegible[] | null | undefined, desde: string | null, hasta: string | null, incluyeHasta = false): string | null {
+export function textoFranja(porTurno: TurnoElegible[] | null | undefined, desde: string | null, hasta: string | null, incluyeHasta = false, formato: FormatoHora = '24'): string | null {
   if (!desde || !hasta) return null
-  return (porTurno && turnosDeFranja(porTurno, desde, hasta, incluyeHasta)) || `${desde.slice(0, 5)}–${hasta.slice(0, 5)}`
+  return (porTurno && turnosDeFranja(porTurno, desde, hasta, incluyeHasta)) || `${horaFmt(desde, formato)}–${horaFmt(hasta, formato)}`
 }
 
 /** Para ordenar por turno (almuerzo antes que cena; lo que no tiene turno, al final). */

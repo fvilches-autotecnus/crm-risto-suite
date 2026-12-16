@@ -8,7 +8,7 @@ import Paginacion from '@/components/paginacion'
 import { Tile } from '@/components/dashboard-ui'
 import { EstadoVacio } from '@/components/ui'
 import { getContexto } from '@/lib/context'
-import { fechaCorta, fechaHoraLarga, hoyEn, horaCorta } from '@/lib/fechas'
+import { fechaCorta, fechaHoraLarga, formatoHoraDe, hoyEn, horaCorta } from '@/lib/fechas'
 import { numPagina, paginar } from '@/lib/paginacion'
 import TelefonoWA from '@/components/telefono-wa'
 
@@ -106,7 +106,7 @@ export default async function DerivadasPage({ searchParams }: { searchParams: Pr
                   <td className="td whitespace-nowrap text-xs text-rs-muted">{fechaHoraLarga(d.creado_en, ctx.negocio.zona_horaria)}</td>
                   <td className="td">{d.cliente_id ? <Link href={`/clientes/${d.cliente_id}`} className="font-medium transition-colors hover:text-rs-lime">{d.cliente_nombre ?? d.nombre_whatsapp ?? '—'}</Link> : <span className="font-medium">{d.cliente_nombre ?? d.nombre_whatsapp ?? '—'}</span>}<div className="text-xs text-rs-muted">{d.telefono ?? ''}</div></td>
                   <td className="td whitespace-nowrap">{d.fecha ? fechaCorta(d.fecha) : <span className="text-rs-muted">A coordinar</span>}</td>
-                  <td className="td whitespace-nowrap text-rs-muted">{d.hora ? horaCorta(d.hora) : '—'}</td>
+                  <td className="td whitespace-nowrap text-rs-muted">{d.hora ? horaCorta(d.hora, formatoHoraDe(negocio.zona_horaria)) : '—'}</td>
                   <td className="td tabular-nums">{d.cantidad_personas ?? '—'}</td>
                   <td className="td whitespace-nowrap tabular-nums text-rs-muted"><TelefonoWA tel={d.derivada_a} texto={`+${d.derivada_a}`} /></td>
                   <td className="td max-w-[260px] whitespace-pre-wrap text-rs-muted">{d.observaciones ?? '—'}</td>
