@@ -13,7 +13,7 @@ export const diasEntre = (desde: string, hasta: string) => Math.round((Date.pars
 /** Métricas de reservas del período [desde, hasta] (RLS + sede elegida). */
 export async function cargarReservas(ctx: Ctx, desde: string, hasta: string): Promise<Metricas> {
   const { supabase, negocio, sede } = ctx
-  let q = supabase.from('reservas').select('cliente_id, fecha, hora, cantidad_personas, estado, sucursal_id, turno_origen:datos_origen->>turno').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', desde).lte('fecha', hasta)
+  let q = supabase.from('reservas').select('cliente_id, fecha, hora, cantidad_personas, estado, sucursal_id, tipo_reserva, turno_origen:datos_origen->>turno').eq('negocio_id', negocio.id).is('eliminado_en', null).gte('fecha', desde).lte('fecha', hasta)
   if (sede) q = q.eq('sucursal_id', sede.id)
   const { data } = await q.limit(20000)
   const periodo = (data ?? []) as FilaReserva[]

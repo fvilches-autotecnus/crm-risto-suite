@@ -10,7 +10,11 @@ export interface FilaReserva {
   cantidad_personas: number | null
   estado: EstadoReserva
   sucursal_id: string | null
+  tipo_reserva?: string | null
 }
+
+/** Lo que aporta cada tipo de reserva al período (sin contar canceladas): reservas y personas, y de ellas las confirmadas. */
+export interface PorTipo { tipo: string; reservas: number; personas: number; reservasConfirmadas: number; personasConfirmadas: number }
 
 /** Lo mismo que las reservas, pero sumando la cantidad de personas de cada reserva (una reserva de 50 pesa 50, no 1). */
 export interface MetricasPersonas {
@@ -23,6 +27,7 @@ export interface MetricasPersonas {
 }
 
 export interface Metricas {
+  porTipo: PorTipo[]
   personas: MetricasPersonas
   total: number                       // reservas del período, sin contar canceladas
   canceladas: number
@@ -59,9 +64,15 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
   const pSemana = new Array(7).fill(0)
   const pSedes = new Map<string | null, number>()
   let sinDato = 0
+  const tipos = new Map<string, PorTipo>()
 
   for (const r of validas) {
     const p = r.cantidad_personas && r.cantidad_personas > 0 ? r.cantidad_personas : 0
+    const tk = r.tipo_reserva || 'sin_tipo'
+    const tt = tipos.get(tk) ?? { tipo: tk, reservas: 0, personas: 0, reservasConfirmadas: 0, personasConfirmadas: 0 }
+    tt.reservas++; tt.personas += p
+    if (r.estado === 'confirmada') { tt.reservasConfirmadas++; tt.personasConfirmadas += p }
+    tipos.set(tk, tt)
     if (!p) sinDato++
     porDiaMap.set(r.fecha, (porDiaMap.get(r.fecha) ?? 0) + 1)
     pDiaMap.set(r.fecha, (pDiaMap.get(r.fecha) ?? 0) + p)
@@ -100,6 +111,7 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
   const nuevos = porCliente.size - recurrentes
 
   return {
+    porTipo: [...tipos.values()].sort((a, b) => b.personas - a.personas || b.reservas - a.reservas || a.tipo.localeCompare(b.tipo)),
     personas: {
       total: personas,
       sinDato,

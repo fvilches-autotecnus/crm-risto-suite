@@ -4,6 +4,8 @@ import { BarChart3, Scale } from 'lucide-react'
 import { BarraApilada, BarrasHorizontales, GraficoColumnas, GraficoColumnasDobles, GraficoLinea, GraficoLineaDoble, TarjetaGrafico } from '@/components/charts'
 import { Tile } from '@/components/dashboard-ui'
 import PrediccionDemanda from '@/components/prediccion-demanda'
+import MonitorTipos from '@/components/monitor-tipos'
+import { cargarTiposReserva } from '@/lib/config-reservas-servidor'
 import ResumenIA from '@/components/resumen-ia'
 import PreguntaIA from '@/components/pregunta-ia'
 import { CUPOS, restantesHoy } from '@/lib/ia-cupo'
@@ -105,6 +107,7 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
   const vacio = m.total === 0 && m.canceladas === 0
   // demanda esperada de los próximos días (no depende del período elegido); quien marca eventos/cierres: encargado o más
   const pr = await cargarPrediccion(ctx)
+  const etiquetasTipo = Object.fromEntries((await cargarTiposReserva(ctx, sede?.id)).map((t) => [t.clave, t.etiqueta]))
   const puedeMarcar = ['superadmin', 'owner', 'admin', 'encargado'].includes(ctx.rol)
 
   return (
@@ -122,6 +125,8 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
           <div className="card-title mt-3">{m.porTurno ? 'Turno top' : 'Horario top'}</div><div className="mt-1 text-xs text-rs-muted/80">el más reservado</div>
         </div>
       </div>
+
+      <MonitorTipos tipos={m.porTipo} etiquetas={etiquetasTipo} rotulo={rotulo} claveGuardado={`rs:metricas-tipos:${negocio.id}`} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {ambas ? (
