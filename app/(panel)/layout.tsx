@@ -1,3 +1,5 @@
+import Link from 'next/link'
+import { leerSoloNumeros } from '@/lib/solo-numeros'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Image from 'next/image'
@@ -35,6 +37,7 @@ function ConImpresion({ activa, desde, negocio, negocioId, puedeEscribir, childr
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getContexto()
+  const soloNumeros = leerSoloNumeros(ctx.negocio.modulos)
   const clavePush = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''
   const [pausados, notificaciones, cfgImpresion, apagadosPush] = await Promise.all([
     ctx.puedeApagarBot ? contarPausados(ctx) : 0,   // chats que el bot dejó esperando a una persona
@@ -82,7 +85,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             El bot está apagado: no responde ni registra los mensajes de WhatsApp. {ctx.puedeApagarBot ? 'Encendelo desde el botón de arriba.' : 'Pedile a un encargado que lo encienda.'}
           </div>
         )}
-        <main className="mx-auto max-w-[1280px] px-4 py-6">{children}</main>
+        {soloNumeros.activo && ctx.sesionesWaha.length > 0 && !ctx.esMarketing && (
+            <div role="status" className="border-b border-rs-warn/40 bg-rs-warn/10 px-4 py-2 text-center text-sm text-rs-warn">
+              El bot de WhatsApp contesta solo a {soloNumeros.numeros.length === 1 ? '1 número' : `${soloNumeros.numeros.length} números`}: los demás no reciben respuesta.{ctx.puedeReconectar && <> <Link href="/conexion" className="font-semibold underline underline-offset-2">Cambiar</Link></>}
+            </div>
+          )}
+          <main className="mx-auto max-w-[1280px] px-4 py-6">{children}</main>
       </div>
       </ConImpresion>
       </ZonaProvider>

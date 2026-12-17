@@ -8,6 +8,8 @@ import { getContexto } from '@/lib/context'
 import { listarPausados } from '@/lib/pausados'
 import { MOTIVOS_PAUSA, labelMotivoPausa, leerPausaAuto, motivoValido, textoPausa } from '@/lib/pausas'
 import { createAdminClient } from '@/lib/supabase/server'
+import SoloNumerosCard from '@/components/solo-numeros'
+import { leerSoloNumeros } from '@/lib/solo-numeros'
 import { numPagina, paginar } from '@/lib/paginacion'
 
 export default async function PausadosPage({ searchParams }: { searchParams: Promise<{ motivo?: string; q?: string; pagina?: string; orden?: string }> }) {
@@ -79,6 +81,8 @@ export default async function PausadosPage({ searchParams }: { searchParams: Pro
         Pausa automática: consulta o reclamo <span className="font-medium text-rs-text">{textoPausa(auto.consulta).toLowerCase()}</span> · solicitud de reserva <span className="font-medium text-rs-text">{textoPausa(auto.reserva).toLowerCase()}</span> · otros <span className="font-medium text-rs-text">{textoPausa(auto.otro).toLowerCase()}</span>.
         {ctx.puedeAdministrar ? <> <Link href="/configuracion#pausas" className="text-rs-lime hover:underline">Cambiar</Link></> : null}
       </p>
+
+      {ctx.sesionesWaha.length > 0 && ctx.sinRestriccionSede && <SoloNumerosCard {...leerSoloNumeros(ctx.negocio.modulos)} />}
 
       <div className="grid grid-cols-3 gap-3">
         {[['Consultas', conteo.consulta, 'text-rs-warn'], ['Solicitudes de reserva', conteo.reserva, 'text-rs-lav'], ['Otros', conteo.otro, 'text-rs-muted']].map(([l, n, c], i) => (
