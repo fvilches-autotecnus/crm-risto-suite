@@ -5,6 +5,7 @@ import { BarraApilada, BarrasHorizontales, GraficoColumnas, GraficoColumnasDoble
 import { Tile } from '@/components/dashboard-ui'
 import PrediccionDemanda from '@/components/prediccion-demanda'
 import MonitorTipos from '@/components/monitor-tipos'
+import CuadroOrigen from '@/components/cuadro-origen'
 import { cargarTiposReserva } from '@/lib/config-reservas-servidor'
 import ResumenIA from '@/components/resumen-ia'
 import PreguntaIA from '@/components/pregunta-ia'
@@ -107,6 +108,8 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
   const vacio = m.total === 0 && m.canceladas === 0
   // demanda esperada de los próximos días (no depende del período elegido); quien marca eventos/cierres: encargado o más
   const pr = await cargarPrediccion(ctx)
+  // «De dónde vienen las reservas» solo aparece si el negocio guardó algún enlace por origen
+  const { data: fuentes } = await supabase.from('reserva_fuentes').select('nombre, codigo').eq('negocio_id', negocio.id).order('creado_en')
   const etiquetasTipo = Object.fromEntries((await cargarTiposReserva(ctx, sede?.id)).map((t) => [t.clave, t.etiqueta]))
   const puedeMarcar = ['superadmin', 'owner', 'admin', 'encargado'].includes(ctx.rol)
 
@@ -127,6 +130,8 @@ async function MetricasDeReservas({ p }: { p: Periodo }) {
       </div>
 
       <MonitorTipos tipos={m.porTipo} etiquetas={etiquetasTipo} rotulo={rotulo} claveGuardado={`rs:metricas-tipos:${negocio.id}`} />
+
+      {!!fuentes?.length && <CuadroOrigen datos={m.porFuente} fuentes={fuentes as { nombre: string; codigo: string }[]} rotulo={rotulo} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {ambas ? (

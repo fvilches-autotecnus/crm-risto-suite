@@ -11,6 +11,7 @@ export interface FilaReserva {
   estado: EstadoReserva
   sucursal_id: string | null
   tipo_reserva?: string | null
+  campana?: string | null   // código del enlace por el que entró (?c=…)
 }
 
 /** Lo que aporta cada tipo de reserva al período (sin contar canceladas): reservas y personas, y de ellas las confirmadas. */
@@ -26,8 +27,12 @@ export interface MetricasPersonas {
   porSede: { sucursal_id: string | null; valor: number }[]
 }
 
+/** Lo que entró por cada enlace (codigo '' = sin enlace), sin contar canceladas. */
+export interface PorFuente { codigo: string; reservas: number; personas: number; reservasConfirmadas: number; personasConfirmadas: number }
+
 export interface Metricas {
   porTipo: PorTipo[]
+  porFuente: PorFuente[]
   personas: MetricasPersonas
   total: number                       // reservas del período, sin contar canceladas
   canceladas: number
@@ -65,6 +70,7 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
   const pSedes = new Map<string | null, number>()
   let sinDato = 0
   const tipos = new Map<string, PorTipo>()
+  const fuentes = new Map<string, PorFuente>()
 
   for (const r of validas) {
     const p = r.cantidad_personas && r.cantidad_personas > 0 ? r.cantidad_personas : 0
@@ -73,6 +79,11 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
     tt.reservas++; tt.personas += p
     if (r.estado === 'confirmada') { tt.reservasConfirmadas++; tt.personasConfirmadas += p }
     tipos.set(tk, tt)
+    const fk = r.campana || ''
+    const ff = fuentes.get(fk) ?? { codigo: fk, reservas: 0, personas: 0, reservasConfirmadas: 0, personasConfirmadas: 0 }
+    ff.reservas++; ff.personas += p
+    if (r.estado === 'confirmada') { ff.reservasConfirmadas++; ff.personasConfirmadas += p }
+    fuentes.set(fk, ff)
     if (!p) sinDato++
     porDiaMap.set(r.fecha, (porDiaMap.get(r.fecha) ?? 0) + 1)
     pDiaMap.set(r.fecha, (pDiaMap.get(r.fecha) ?? 0) + p)
@@ -111,6 +122,7 @@ export function calcularMetricas(periodo: FilaReserva[], previos: Set<string>, d
   const nuevos = porCliente.size - recurrentes
 
   return {
+    porFuente: [...fuentes.values()],
     porTipo: [...tipos.values()].sort((a, b) => b.personas - a.personas || b.reservas - a.reservas || a.tipo.localeCompare(b.tipo)),
     personas: {
       total: personas,

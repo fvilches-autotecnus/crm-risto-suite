@@ -28,6 +28,7 @@ import { labelTipo } from '@/lib/reservas'
 import ConfigTiposReserva, { type FilaTipo } from '@/components/config-tipos-reserva'
 import ConfigPromosReserva, { type TipoConPromos } from '@/components/config-promos-reserva'
 import ConfigMenusGrupo from '@/components/config-menus-grupo'
+import ConfigFuentes, { type FuenteGuardada } from '@/components/config-fuentes'
 import ConfigRrpp from '@/components/config-rrpp'
 import type { MenuGrupoEntrada } from '../promos-actions'
 import ConfigCalendario, { type AmbitoApertura, type DiaExtraUI } from '@/components/config-calendario'
@@ -238,7 +239,9 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
 
   // ¿qué secciones hay? (lo que el usuario puede cambiar y lo que el negocio usa)
   const listaRrpp = mods.rrpp ? (((await ctx.supabase.from('rrpp').select('id, nombre').eq('negocio_id', negocio.id).order('nombre')).data ?? []) as { id: string; nombre: string }[]) : []
+  const listaFuentes = webCfg && !esSede && !restringido ? (((await ctx.supabase.from('reserva_fuentes').select('id, nombre, codigo').eq('negocio_id', negocio.id).order('creado_en')).data ?? []) as FuenteGuardada[]) : []
   const hayTodo = {
+    fuentes: !!webCfg && ctx.puedeAdministrar && !esSede && !restringido,
     negocio: !esSede && !restringido,
     ticket: mods.reservas && ctx.puedeAdministrar && !esSede && !restringido,
     sedes: muestraSedes && !esSede,
@@ -257,7 +260,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
       ...(hay.ubicaciones ? [{ id: 'ubicaciones', label: 'Ubicaciones' }] : []), ...(hay.tipos ? [{ id: 'tipos', label: 'Tipos de reserva' }] : []),
       ...(hay.confirmacion ? [{ id: 'confirmacion', label: 'Confirmación' }] : []), ...(hay.parametros ? [{ id: 'parametros', label: 'Parámetros' }] : []),
     ] },
-    { id: 'g-web', titulo: 'Sitio de reservas', texto: 'La página donde tus clientes reservan solos.', items: [...(hay.web ? [{ id: 'reservas-web', label: 'Sitio de reservas' }] : []), ...(hay.botReserva ? [{ id: 'bot-reserva', label: 'Bot: reservas para hoy' }] : [])] },
+    { id: 'g-web', titulo: 'Sitio de reservas', texto: 'La página donde tus clientes reservan solos.', items: [...(hay.web ? [{ id: 'reservas-web', label: 'Sitio de reservas' }] : []), ...(hay.fuentes ? [{ id: 'fuentes', label: 'Enlaces por origen' }] : []), ...(hay.botReserva ? [{ id: 'bot-reserva', label: 'Bot: reservas para hoy' }] : [])] },
     { id: 'g-pedidos', titulo: 'Pedidos', texto: 'Cuándo y cómo se reciben los pedidos de la carta y del bot.', items: hay.pedidos ? [{ id: 'pedidos-general', label: 'Recepción' }, { id: 'pedidos-entregas', label: 'Formas de entrega' }, { id: 'pedidos-horarios', label: 'Horarios de pedidos' }, { id: 'pedidos-pagos', label: 'Medios de pago' }, { id: 'pedidos-descuentos', label: 'Descuentos' }] : [] },
     { id: 'g-clientes', titulo: 'Clientes', texto: 'Cómo clasificás a tus clientes.', items: hay.etiquetas ? [{ id: 'etiquetas', label: 'Etiquetas' }] : [] },
     { id: 'g-equipo', titulo: 'Equipo', texto: 'Quién entra al sistema y con qué permisos.', items: [...(hay.usuarios ? [{ id: 'usuarios', label: 'Usuarios' }] : []), ...(hay.rrpp ? [{ id: 'rrpp', label: 'RRPP' }] : [])] },
@@ -371,6 +374,12 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
           <Seccion id="reservas-web" i={n++} titulo="Sitio de reservas" texto="Una página pública para que los clientes reserven solos, eligiendo su mesa en el plano o dejando que un asesor la elija. Usa tus ubicaciones, aforo, fechas bloqueadas y planos de mesas.">
             <div className="mt-3">{sedeAmb && sedesWeb.find((x) => x.id === sedeAmb.id) ? <ReservasWebSede key={sedeAmb.id} sede={sedesWeb.find((x) => x.id === sedeAmb.id)!} config={{ ...webCfg!, ...(ovSede?.web ?? {}) } as ConfigReservasWeb} pisados={Object.fromEntries(GRUPOS_WEB.map((g) => [g.id, grupoPisado(ovSede, g.id)]))} slug={negocio.slug} tiposDisponibles={webTipos} tecnico={esSuper} /> : <ReservasWebConfig config={webCfg!} tieneWhatsapp={!!negocio.whatsapp_nro || sedesWeb.some((x) => !!x.whatsapp)} sedes={sedesWeb} slug={negocio.slug} tiposDisponibles={webTipos} horariosSugeridos={webHorarios} tecnico={esSuper} />}</div>
             {esSuper && !sedeAmb && sedesWeb.length >= 2 && <SitiosWeb sitios={sitiosAgrupados} sedes={sedesWeb.map((x) => ({ id: x.id, nombre: x.nombre }))} />}
+          </Seccion>
+        )}
+
+        {hay.fuentes && (
+          <Seccion id="fuentes" i={n++} titulo="Enlaces por origen" texto="Un enlace de reservas para cada lugar donde lo publicás, para saber de dónde vienen tus reservas.">
+            <ConfigFuentes slug={negocio.slug} fuentes={listaFuentes} />
           </Seccion>
         )}
 
