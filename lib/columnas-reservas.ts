@@ -26,3 +26,6 @@ export function leerColumnas(valor: string | undefined | null): ColumnaClave[] {
   const validas = new Set<string>(COLUMNAS_OPCIONALES.map((c) => c.clave))
   return valor.split(',').map((c) => c.trim()).filter((c): c is ColumnaClave => validas.has(c))
 }
+
+/** Valor del filtro de Reservas que muestra las que no tienen RRPP. */
+export const SIN_RRPP = '-'

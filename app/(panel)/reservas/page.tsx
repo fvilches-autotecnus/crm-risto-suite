@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { COLUMNAS_COOKIE, leerColumnas } from '@/lib/columnas-reservas'
 import { NuevaReservaBtn, ReservasTabla } from '@/components/reservas-ui'
 import FiltrosReservas from '@/components/filtros-reservas'
+import { SIN_RRPP } from '@/lib/columnas-reservas'
 import { getContexto } from '@/lib/context'
 import { hoyEn, sumarDias } from '@/lib/fechas'
 import { ESTADOS_OCUPAN, RESERVA_COLS, type Reserva } from '@/lib/reservas'
@@ -17,7 +18,7 @@ import { usaAsistencia } from '@/lib/fidelidad-servidor'
 import { mesasPorReserva } from '@/lib/mesas-servidor'
 import SolicitudesWeb, { type SolicitudWebUI } from '@/components/solicitudes-web'
 
-type SP = { pagina?: string; estado?: string; rango?: string; tipo?: string; ubic?: string; turno?: string; q?: string; desde?: string; hasta?: string; orden?: string }
+type SP = { pagina?: string; estado?: string; rango?: string; tipo?: string; ubic?: string; turno?: string; rrpp?: string; q?: string; desde?: string; hasta?: string; orden?: string }
 
 const ORDENES_VALIDOS = ambos('alta', 'fecha', 'hora', 'nombre', 'telefono', 'personas', 'tipo', 'ubicacion')
 
@@ -57,6 +58,7 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
   }
   if (sp.tipo) q = q.eq('tipo_reserva', sp.tipo)
   if (sp.ubic) q = q.eq('ubicacion', sp.ubic)
+  if (op.rrpp && sp.rrpp) q = sp.rrpp === SIN_RRPP ? q.is('rrpp', null) : q.eq('rrpp', sp.rrpp)
   const busqueda = sp.q?.trim().replace(/[,()%*#]/g, ' ').trim()
   // también se busca por número de reserva ("12" o "#12"): el de la sede si numera aparte, si no el del negocio
   const nroBuscado = /^\d{1,9}$/.test(busqueda ?? '') ? Number(busqueda) : null
@@ -108,6 +110,9 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
   // Opciones de los filtros: lo que ya existe (tipos usados + ubicaciones configuradas o usadas)
   const ubicaciones = [...new Set([...op.ubicaciones.map((u) => u.nombre), ...todas.map((r) => r.ubicacion).filter(Boolean) as string[]])].sort()
 
+  // para filtrar por RRPP: los de la lista y, aparte, los que quedaron en reservas viejas y ya no están
+  const rrppAnteriores = op.rrpp ? (((await supabase.rpc('rrpp_usados', { p_negocio: negocio.id })).data ?? []) as string[]).filter((x) => !op.rrpp!.includes(x)) : []
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
@@ -115,7 +120,7 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
         {ctx.puedeEscribir && <NuevaReservaBtn fechaDefault={hoy} op={op} />}
       </div>
       <SolicitudesWeb porTurno={op.porTurno} solicitudes={solicitudes} puedeEscribir={ctx.puedeEscribir} etiquetasTipo={op.tiposEtiquetas} sedes={op.nombresSede} />
-      <Suspense><FiltrosReservas conteos={conteos} tipos={op.tipos} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicaciones} total={filtradas.length} turnos={turnos} personas={personas} sinSumar={filtradas.length - queSuman.length} porTurno={!!op.porTurno} /></Suspense>
+      <Suspense><FiltrosReservas conteos={conteos} tipos={op.tipos} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicaciones} total={filtradas.length} turnos={turnos} personas={personas} sinSumar={filtradas.length - queSuman.length} porTurno={!!op.porTurno} rrpps={op.rrpp ? { lista: op.rrpp, anteriores: rrppAnteriores } : null} /></Suspense>
       <ReservasTabla reservas={mostradas} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={asistencia} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} mesas={await mesasPorReserva(ctx, mostradas.map((r) => r.id))} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} orden={{ ruta: '/reservas', params: sp, actual: orden }} />
       <Paginacion ruta="/reservas" params={sp} {...pg} />
     </div>

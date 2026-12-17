@@ -7,6 +7,7 @@ import { FechaInput } from '@/components/inputs'
 import { PUNTO_ESTADO } from '@/components/menu-estado'
 import { iniciarCarga, terminarCarga } from '@/lib/carga'
 import { ESTADOS, labelTipo } from '@/lib/reservas'
+import { SIN_RRPP } from '@/lib/columnas-reservas'
 
 export const ORDENES = [
   { value: 'alta_desc', label: 'Alta: más recientes primero' },
@@ -37,7 +38,7 @@ const RANGOS = [
 ]
 
 // Los filtros viven en la URL (?q=&rango=&desde=&hasta=&estado=&tipo=&turno=&ubic=&orden=): la página es un Server Component.
-export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar, porTurno = false }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number; porTurno?: boolean }) {
+export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar, porTurno = false, rrpps = null }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number; porTurno?: boolean; rrpps?: { lista: string[]; anteriores: string[] } | null }) {
   const router = useRouter()
   const sp = useSearchParams()
   const [q, setQ] = useState(sp.get('q') ?? '')
@@ -50,6 +51,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
   const ubic = sp.get('ubic') ?? ''
   const turno = sp.get('turno') ?? ''
   const orden = sp.get('orden') ?? 'alta_desc'
+  const rrpp = sp.get('rrpp') ?? ''
 
   const set = (cambios: Record<string, string>) => {
     const p = new URLSearchParams(window.location.search) // no `sp`: puede estar atrasado si hay una navegación en curso
@@ -82,6 +84,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
     ...(turno ? [{ clave: 'turno', texto: `Turno: ${turno}` }] : []),
     ...(tipo ? [{ clave: 'tipo', texto: `Tipo: ${labelTipo(tipo, etiquetasTipo)}` }] : []),
     ...(ubic ? [{ clave: 'ubic', texto: `Ubicación: ${ubic}` }] : []),
+    ...(rrpps && rrpp ? [{ clave: 'rrpp', texto: rrpp === SIN_RRPP ? 'Sin RRPP' : `RRPP: ${rrpp}` }] : []),
     ...(q.trim() ? [{ clave: 'q', texto: `Búsqueda: “${q.trim()}”` }] : []),
   ]
   const hayCambios = activos.length > 0 || rango !== 'hoy' || orden !== 'alta_desc'
@@ -126,7 +129,7 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
         ))}
       </div>
 
-      {(turnos.length > 0 || tipos.length > 0 || ubicaciones.length > 0) && (
+      {(turnos.length > 0 || tipos.length > 0 || ubicaciones.length > 0 || rrpps) && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="label mb-0 mr-1 w-14 shrink-0">Detalle</span>
           {turnos.length > 0 && (
@@ -145,6 +148,14 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
             <select aria-label="Ubicación" value={ubic} onChange={(e) => set({ ubic: e.target.value })} className="input">
               <option value="">Todas las ubicaciones</option>
               {ubicaciones.map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          )}
+          {rrpps && (
+            <select aria-label="RRPP" value={rrpp} onChange={(e) => set({ rrpp: e.target.value })} className="input">
+              <option value="">Todos los RRPP</option>
+              <option value={SIN_RRPP}>Sin RRPP</option>
+              {rrpps.lista.map((x) => <option key={x} value={x}>{x}</option>)}
+              {rrpps.anteriores.length > 0 && <optgroup label="Ya no están en la lista">{rrpps.anteriores.map((x) => <option key={x} value={x}>{x}</option>)}</optgroup>}
             </select>
           )}
         </div>

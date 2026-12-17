@@ -33,3 +33,30 @@ export async function quitarRrpp(id: string): Promise<ActionResult> {
   revalidatePath('/', 'layout')
   return { ok: true }
 }
+
+/** El RRPP que aparece puesto en las reservas nuevas de quien no tiene uno propio (vacío = OFICIAL, si está en la lista). */
+export async function rrppPorDefecto(id: string): Promise<ActionResult> {
+  const { ctx, error } = await permiso(); if (error) return fail(error)
+  if (id && !UUID.test(id)) return fail('RRPP no válido')
+  const { error: e1 } = await ctx.supabase.from('rrpp').update({ por_defecto: false }).eq('negocio_id', ctx.negocio.id).eq('por_defecto', true)
+  const { error: e2 } = !e1 && id ? await ctx.supabase.from('rrpp').update({ por_defecto: true }).eq('id', id).eq('negocio_id', ctx.negocio.id) : { error: null }
+  if (e1 || e2) return fail('No se pudo guardar')
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}
+
+/** Vincula un usuario del negocio con un RRPP (vacío = sin vincular: le aparece el de por defecto). */
+export async function vincularRrpp(userId: string, rrppId: string): Promise<ActionResult> {
+  const { ctx, error } = await permiso(); if (error) return fail(error)
+  if (!UUID.test(userId) || (rrppId && !UUID.test(rrppId))) return fail('Dato no válido')
+  if (userId !== ctx.userId) {
+    const { data: m } = await ctx.supabase.from('membresias').select('user_id').eq('negocio_id', ctx.negocio.id).eq('user_id', userId).maybeSingle()
+    if (!m) return fail('Ese usuario no es de este negocio')
+  }
+  const { error: e } = rrppId
+    ? await ctx.supabase.from('rrpp_usuarios').upsert({ negocio_id: ctx.negocio.id, user_id: userId, rrpp_id: rrppId }, { onConflict: 'negocio_id,user_id' })
+    : await ctx.supabase.from('rrpp_usuarios').delete().eq('negocio_id', ctx.negocio.id).eq('user_id', userId)
+  if (e) return fail('No se pudo guardar')
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}

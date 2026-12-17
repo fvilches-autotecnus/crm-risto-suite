@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
-import { CalendarPlus, Check, Columns3, MapPin, MessageSquareText, Pencil, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import { CalendarPlus, Check, Columns3, MapPin, MessageSquareText, Minus, Paperclip, Pencil, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
 import { marcarLlego } from '@/app/(panel)/fidelidad-actions'
 import { guardarAsistencia } from '@/app/(panel)/asistencia-actions'
 import DialogoAsistencia from '@/components/asistencia-dialogo'
@@ -24,6 +24,7 @@ import type { ChequeoAforo } from '@/lib/aforo'
 import { COLUMNAS_COOKIE, COLUMNAS_DEFECTO, COLUMNAS_OPCIONALES, type ColumnaClave } from '@/lib/columnas-reservas'
 import { useFormatoHora, useZona } from '@/components/zona'
 import TelefonoWA from '@/components/telefono-wa'
+import { achicarImagen } from '@/lib/achicar-imagen'
 
 const ESTADO_CLS: Record<string, string> = {
   nueva: 'bg-rs-lav/15 text-rs-lav',
@@ -70,12 +71,84 @@ export interface OpcionesSede {
   tiposEtiquetas: Record<string, string>           // clave -> nombre que configuró el negocio
   tiposActivos: string[]                            // los que se ofrecen al cargar una reserva
   alertaAforo: number                               // % del aforo a partir del cual se avisa
-  rrpp?: string[] | null
+  rrpp?: string[] | null                                       // módulo RRPP: la lista para elegir (null = el negocio no lo usa)
+  rrppDefecto?: string | null                                  // el que aparece puesto en una reserva nueva
   /** Turnos del negocio que trabaja sin horarios: se elige y se muestra el turno en lugar de la hora. */
-  porTurno?: TurnoElegible[] | null                            // módulo RRPP: la lista para elegir (null = el negocio no lo usa)
+  porTurno?: TurnoElegible[] | null
   conPlano: boolean                                 // el negocio tiene Salón y mesas con al menos un plano: se puede elegir mesa al cargar una reserva
   ubicaciones: { nombre: string; sucursal_id: string | null }[]   // sucursal_id null = vale para todas las sedes; lista vacía = el negocio no usa ubicaciones
   aviso: { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean; porSede: Record<string, { disponible: boolean; estados: string[]; cobroSena?: boolean; sinWhatsapp?: boolean }> }   // aviso al cliente por WhatsApp: del negocio y, si la sede tiene los suyos, por sede
+}
+
+/** Cantidad con botones − y +, además de poder escribirla. */
+function CantidadInput({ id, name, value, onChange }: { id: string; name: string; value: string; onChange: (v: string) => void }) {
+  const n = Number(value) || 0
+  const sumar = (d: number) => onChange(String(Math.max(1, n + d)))
+  const boton = 'btn w-10 shrink-0 px-0'
+  return (
+    <div className="flex items-center gap-1.5">
+      <button type="button" onClick={() => sumar(-1)} disabled={n <= 1} aria-label="Restar una persona" className={boton}><Minus size={15} /></button>
+      <input id={id} name={name} type="number" inputMode="numeric" min={1} value={value} onChange={(e) => onChange(e.target.value)} className="input w-full min-w-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" required />
+      <button type="button" onClick={() => sumar(1)} aria-label="Sumar una persona" className={boton}><Plus size={15} /></button>
+    </div>
+  )
+}
+
+/** Seña de la reserva (dato operativo: no cambia el estado ni avisa nada) y el archivo del comprobante. */
+function CampoSena({ reserva, onOcupado }: { reserva?: Reserva; onOcupado: (si: boolean) => void }) {
+  const toast = useToast()
+  const inicial = reserva?.monto_sena ? String(Number(reserva.monto_sena)) : ''
+  const archivo = useRef<HTMLInputElement>(null)
+  const [elegido, setElegido] = useState('')
+  const [quitar, setQuitar] = useState(false)
+  const tiene = !!reserva?.comprobante_path && !quitar
+
+  const limpiar = () => { if (archivo.current) archivo.current.value = ''; setElegido('') }
+  // las fotos se achican en el navegador y reemplazan a la original dentro del mismo campo, que es el que se envía
+  const elegir = async (input: HTMLInputElement) => {
+    const f = input.files?.[0]
+    if (!f) { setElegido(''); return }
+    onOcupado(true)
+    try {
+      if (f.type.startsWith('image/')) {
+        const chica = await achicarImagen(f, 1800)
+        const dt = new DataTransfer()
+        dt.items.add(new File([chica], 'comprobante.' + (chica.type.split('/')[1] ?? 'webp'), { type: chica.type }))
+        input.files = dt.files
+      }
+      if ((input.files?.[0]?.size ?? 0) > 3.5 * 1024 * 1024) { limpiar(); toast({ tipo: 'error', texto: 'El comprobante pesa más de 3,5 MB' }); return }
+      setElegido(f.name); setQuitar(false)
+    } catch { limpiar(); toast({ tipo: 'error', texto: 'No se pudo leer el archivo. Probá con una foto JPG o PNG, o un PDF.' }) }
+    finally { onOcupado(false) }
+  }
+
+  return (
+    <>
+      <div className="col-span-2 sm:col-span-2">
+        <label className="label" htmlFor="monto_sena">Seña ($)</label>
+        <input type="hidden" name="monto_sena_inicial" value={inicial} />
+        <input id="monto_sena" name="monto_sena" type="number" inputMode="decimal" min={0} step="0.01" placeholder="Sin seña" defaultValue={inicial} className="input w-full" />
+      </div>
+      <div className="col-span-2 sm:col-span-4">
+        <span className="label">Comprobante de la seña</span>
+        <input type="hidden" name="quitar_comprobante" value={quitar ? '1' : ''} />
+        <input ref={archivo} type="file" name="comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" aria-label="Archivo del comprobante" onChange={(e) => void elegir(e.currentTarget)} />
+        <div className="flex min-h-10 flex-wrap items-center gap-2">
+          <button type="button" onClick={() => archivo.current?.click()} className="btn btn-sm"><Paperclip size={13} />{elegido || tiene ? 'Cambiar archivo' : 'Subir archivo'}</button>
+          {elegido ? <span className="min-w-0 max-w-full truncate text-xs text-rs-muted">{elegido}</span>
+            : tiene ? <a href={`/comprobante/${reserva!.id}`} target="_blank" rel="noreferrer" className="text-sm text-rs-lime underline-offset-2 hover:underline">Ver comprobante</a>
+            : <span className="text-xs text-rs-muted">Imagen o PDF{quitar ? ' · se quita al guardar' : ''}</span>}
+          {(elegido || tiene) && <button type="button" onClick={() => { if (elegido) limpiar(); else setQuitar(true) }} className="btn btn-sm btn-danger"><X size={13} />Quitar</button>}
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** En la lista: enlace al comprobante, si la reserva tiene. */
+function VerComprobante({ r }: { r: Pick<Reserva, 'id' | 'comprobante_path'> }) {
+  if (!r.comprobante_path) return null
+  return <a href={`/comprobante/${r.id}`} target="_blank" rel="noreferrer" className="mt-1 flex items-center justify-end gap-1 text-xs text-rs-lime underline-offset-2 hover:underline md:justify-start"><Paperclip size={11} />Comprobante</a>
 }
 
 // ---------------------------------------------------------------------------
@@ -102,6 +175,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
   const toast = useToast()
   const { state, pending, formProps } = useAccionFormulario(guardarReserva)
   const formRef = formProps.ref
+  const [procesando, setProcesando] = useState(false)   // se está achicando la foto del comprobante
 
   const [sedeElegida, setSedeElegida] = useState<string>(reserva?.sucursal_id ?? op.sedeDefault ?? (op.sedes.length === 1 ? op.sedes[0].id : ''))
   const [fecha, setFecha] = useState(reserva ? reserva.fecha ?? '' : fechaDefault ?? '')
@@ -177,7 +251,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       )}
       <div className="sm:col-span-2">
         <label className="label" htmlFor="cantidad_personas">Personas *</label>
-        <input id="cantidad_personas" name="cantidad_personas" type="number" min={1} value={personas} onChange={(e) => setPersonas(e.target.value)} className="input w-full" required />
+        <CantidadInput id="cantidad_personas" name="cantidad_personas" value={personas} onChange={setPersonas} />
       </div>
       {op.sedes.length > 0 && (
         <div className="sm:col-span-2">
@@ -206,7 +280,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       {op.rrpp && (
         <div className="sm:col-span-2">
           <label className="label" htmlFor="rrpp">RRPP</label>
-          <select id="rrpp" name="rrpp" defaultValue={reserva ? reserva.rrpp ?? '' : op.rrpp.includes('OFICIAL') ? 'OFICIAL' : ''} className="input w-full">
+          <select id="rrpp" name="rrpp" defaultValue={reserva ? reserva.rrpp ?? '' : op.rrppDefecto ?? ''} className="input w-full">
             <option value="">Sin RRPP</option>
             {[...new Set([...op.rrpp, ...(reserva?.rrpp ? [reserva.rrpp] : [])])].map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
@@ -227,6 +301,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
           <input id="cumpleanos_mes" name="cumpleanos_mes" type="number" min={1} max={12} placeholder="Mes" aria-label="Cumpleaños: mes" defaultValue={reserva?.cumpleanos_mes ?? ''} className="input w-full" />
         </div>
       </div>
+      <CampoSena reserva={reserva} onOcupado={setProcesando} />
       <div className="col-span-2 sm:col-span-6">
         <label className="label" htmlFor="observaciones">Observaciones</label>
         <textarea id="observaciones" name="observaciones" rows={2} defaultValue={reserva?.observaciones ?? ''} className="input w-full" />
@@ -243,7 +318,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       )}
       <div className="sticky bottom-0 z-10 col-span-2 -mx-1 -mb-1 mt-1 flex justify-end gap-2 border-t border-rs-border/60 bg-rs-card px-1 pb-1 pt-2.5 sm:col-span-6">
         <button type="button" onClick={onDone} className="btn">Cancelar</button>
-        <button type="submit" disabled={pending} className="btn btn-primary">{pending && <Spinner />}{pending ? 'Guardando…' : reserva ? 'Guardar cambios' : 'Crear reserva'}</button>
+        <button type="submit" disabled={pending || procesando} className="btn btn-primary">{pending && <Spinner />}{pending ? 'Guardando…' : reserva ? 'Guardar cambios' : 'Crear reserva'}</button>
       </div>
     </form>
   )
@@ -416,7 +491,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
                 {mostrarUbicacion && ver('ubicacion') && <td className="td text-rs-muted">{r.ubicacion ?? '—'}</td>}
                 {mostrarRrpp && ver('rrpp') && <td className="td text-rs-muted">{r.rrpp ?? '—'}</td>}
                 {ver('observaciones') && <td className="td max-w-[200px] truncate text-rs-muted" title={nota(r) ?? ''}>{nota(r) ?? '—'}</td>}
-                <td className="td"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></td>
+                <td className="td"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<VerComprobante r={r} /><MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></td>
                 {ver('alta') && <td className="td whitespace-nowrap text-xs text-rs-muted">{fechaHoraLarga(r.creado_en, zona)}</td>}
                 {puedeEscribir && <td className="td">{acciones(r)}</td>}
               </tr>
@@ -435,7 +510,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
                 <p className="mt-0.5 text-sm text-rs-muted">{fechaCorta(r.fecha)} · {op.porTurno ? r.turno ?? 'sin turno' : horaCorta(r.hora, fh)}</p>
                 <p className="text-[11px] text-rs-muted/70">Alta {fechaHoraLarga(r.creado_en, zona)}</p>
               </div>
-              <div className="text-right"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></div>
+              <div className="text-right"><EstadoBadge estado={r.estado} />{r.monto_sena ? <div className="mt-1 text-xs tabular-nums text-rs-muted">{r.estado === 'pendiente_pago' ? 'A pagar' : 'Seña'} {formatoMonto(r.monto_sena)}</div> : null}<VerComprobante r={r} /><MarcaSenaPagada r={r} onResolver={puedeEscribir ? () => resolverSena(r) : undefined} ocupado={pending} /></div>
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-rs-muted">
               <span className="inline-flex items-center gap-1.5"><Users size={13} />{r.cantidad_personas ?? '—'} personas</span>

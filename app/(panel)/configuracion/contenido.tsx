@@ -238,7 +238,11 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
   const muestraSedes = ctx.puedeAdministrar && !restringido && (conSedes || esSuper)
 
   // ¿qué secciones hay? (lo que el usuario puede cambiar y lo que el negocio usa)
-  const listaRrpp = mods.rrpp ? (((await ctx.supabase.from('rrpp').select('id, nombre').eq('negocio_id', negocio.id).order('nombre')).data ?? []) as { id: string; nombre: string }[]) : []
+  const listaRrpp = mods.rrpp ? (((await ctx.supabase.from('rrpp').select('id, nombre, por_defecto').eq('negocio_id', negocio.id).order('nombre')).data ?? []) as { id: string; nombre: string; por_defecto: boolean }[]) : []
+  // usuarios del negocio con su RRPP (quien administra y no es miembro, como el superadmin, también se puede vincular)
+  const vinculos = mods.rrpp ? new Map((((await ctx.supabase.from('rrpp_usuarios').select('user_id, rrpp_id').eq('negocio_id', negocio.id)).data ?? []) as { user_id: string; rrpp_id: string }[]).map((v) => [v.user_id, v.rrpp_id])) : new Map<string, string>()
+  const usuariosRrpp = [...usuarios.filter((u) => u.activo && u.membresias[0]?.activo !== false).map((u) => ({ id: u.id, nombre: u.nombre || u.usuario })), ...(usuarios.some((u) => u.id === ctx.userId) ? [] : [{ id: ctx.userId, nombre: `${ctx.nombreUsuario} (vos)` }])]
+    .map((u) => ({ ...u, rrppId: vinculos.get(u.id) ?? '' })).sort((a, b) => a.nombre.localeCompare(b.nombre))
   const listaFuentes = webCfg && !esSede && !restringido ? (((await ctx.supabase.from('reserva_fuentes').select('id, nombre, codigo').eq('negocio_id', negocio.id).order('creado_en')).data ?? []) as FuenteGuardada[]) : []
   const hayTodo = {
     fuentes: !!webCfg && ctx.puedeAdministrar && !esSede && !restringido,
@@ -432,7 +436,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
 
         {hay.rrpp && (
           <Seccion id="rrpp" i={n++} titulo="RRPP" texto="Las relaciones públicas que podés elegir al cargar o editar una reserva. Sacar a alguien de la lista no cambia las reservas que ya lo tienen.">
-            <ConfigRrpp lista={listaRrpp} puedeEditar={ctx.puedeAdministrar} />
+            <ConfigRrpp lista={listaRrpp} usuarios={usuariosRrpp} puedeEditar={ctx.puedeAdministrar} />
           </Seccion>
         )}
 

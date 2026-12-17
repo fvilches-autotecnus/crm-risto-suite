@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { borrarComprobante, revisarComprobante, subirComprobante } from '@/lib/comprobantes'
 import { getContexto, NEGOCIO_COOKIE, SEDE_COOKIE } from '@/lib/context'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { avisarCambioDeEstado, enviarPrueba } from '@/lib/notify'
@@ -306,6 +307,23 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
     fila.rrpp = rrpp || null
   }
 
+  // Seña como dato de la reserva: no cambia el estado ni avisa nada. Solo se toca si la cambiaron en el formulario
+  // (así no se pisa un monto que se haya cargado mientras el diálogo estaba abierto).
+  if (fd.has('monto_sena') && text(fd, 'monto_sena') !== text(fd, 'monto_sena_inicial')) {
+    const crudo = text(fd, 'monto_sena')
+    const monto = crudo ? Number(crudo) : 0
+    if (!Number.isFinite(monto) || monto < 0 || monto >= 100000000) return fail('El valor de la seña no es válido')
+    if (!monto && id) {
+      const { data: actual } = await ctx.supabase.from('reservas').select('estado').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()
+      if (actual?.estado === 'pendiente_pago') return fail('La reserva está pendiente de pago: el valor de la seña no puede quedar vacío')
+    }
+    fila.monto_sena = monto ? Math.round(monto * 100) / 100 : null
+  }
+  const adjunto = fd.get('comprobante')
+  const comprobante = adjunto instanceof File && adjunto.size > 0 ? adjunto : null
+  const errorAdjunto = comprobante ? revisarComprobante(comprobante) : null
+  if (errorAdjunto) return fail(errorAdjunto)
+
   // Aforo: si la reserva ocupa lugar y hay fecha, se verifica contra las reglas (sede / ubicación / franja). Se puede guardar igual.
   if (fecha && fd.get('forzar') !== '1') {
     let ocupa = true
@@ -325,6 +343,7 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
   let mesasIds: string[] = []
   try { const a = JSON.parse(text(fd, 'mesas') || '[]'); if (Array.isArray(a)) mesasIds = a.map(String).filter((m) => /^[0-9a-f-]{36}$/i.test(m)).slice(0, 6) } catch { /* sin mesas */ }
   let nota: string | undefined
+  let reservaId = id
   if (id) {
     const { error } = await supabase.from('reservas').update(fila).eq('id', id).eq('negocio_id', negocio.id)
     if (error) return fail('No se pudo guardar la reserva: ' + error.message)
@@ -338,12 +357,29 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
   } else {
     const { data: nueva, error } = await supabase.from('reservas').insert({ ...fila, negocio_id: negocio.id, estado: 'nueva', es_manual: true }).select('id').single()
     if (error || !nueva) return fail('No se pudo guardar la reserva: ' + (error?.message ?? ''))
+    reservaId = nueva.id as string
     if (mesasIds.length) {
       const { data: a } = await supabase.rpc('asignar_mesas', { p_reserva: nueva.id, p_mesas: mesasIds, p_forzar: false })
       const r = a as { ok?: boolean; error?: string; capacidad_insuficiente?: boolean; capacidad_minima_no_alcanzada?: boolean } | null
       if (!r?.ok) nota = 'La reserva se creó, pero no se pudo asignar la mesa' + (r?.error === 'mesa_ocupada' ? ' (ya está ocupada a esa hora)' : r?.error === 'mesas_fijas_no_se_juntan' ? ' (las mesas fijas no se juntan)' : '') + '. Asignala desde Salón y mesas.'
       else if (r.capacidad_insuficiente) nota = 'Ojo: las mesas elegidas no alcanzan para esa cantidad de personas.'
       else if (r.capacidad_minima_no_alcanzada) nota = 'Ojo: las mesas elegidas piden más personas que las de la reserva.'
+    }
+  }
+
+  // comprobante: recién ahora que la reserva existe. Si falla, la reserva queda guardada igual y se avisa.
+  if (reservaId && (comprobante || fd.get('quitar_comprobante') === '1')) {
+    const { data: antes } = await supabase.from('reservas').select('comprobante_path').eq('id', reservaId).eq('negocio_id', negocio.id).maybeSingle()
+    const nuevo = comprobante ? await subirComprobante(negocio.id, reservaId, comprobante) : null
+    let guardado = !comprobante || !!nuevo
+    if (guardado) {
+      const { error } = await supabase.from('reservas').update({ comprobante_path: nuevo }).eq('id', reservaId).eq('negocio_id', negocio.id)
+      guardado = !error
+    }
+    if (guardado) await borrarComprobante(antes?.comprobante_path as string | null, negocio.id)
+    else {
+      await borrarComprobante(nuevo, negocio.id)
+      nota = [nota, 'La reserva se guardó, pero no se pudo guardar el comprobante. Abrila y subilo de nuevo.'].filter(Boolean).join(' ')
     }
   }
 
