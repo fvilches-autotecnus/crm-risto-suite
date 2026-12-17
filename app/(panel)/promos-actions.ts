@@ -102,10 +102,11 @@ export async function guardarPromosReserva(tipos: PromosTipoEntrada[]): Promise<
 export interface MenuGrupoEntrada { id: string; nombre: string; descripcion: string; precio: string; modo_precio: ModoPrecio; activa: boolean; /** Turnos en los que se ofrece (vacío = en todos). */ turnos: string[] }
 
 /**
- * Guarda los menús para grupos: desde cuántas personas se pide (vacío = apagado), la aclaración general y la lista de menús con sus turnos. Se guarda solo mientras se edita.
+ * Guarda los menús para grupos: desde cuántas personas se muestran (vacío = apagado) y desde cuántas son obligatorios (vacío = nunca), la aclaración general,
+ * la recomendación y la opción «pedir de la carta» (para cuando es opcional) y la lista de menús con sus turnos. Se guarda solo mientras se edita.
  * Los menús que ya no están en la lista se borran; lo ya reservado conserva el menú anotado en sus observaciones.
  */
-export async function guardarMenusGrupo(d: { desde: string; nota: string; menus: MenuGrupoEntrada[] }): Promise<ActionResult> {
+export async function guardarMenusGrupo(d: { desde: string; obligatorio: string; recomendacion: string; carta: boolean; nota: string; menus: MenuGrupoEntrada[] }): Promise<ActionResult> {
   const ctx = await getContexto()
   if (!ctx.modulosActivos.reservas) return fail('Este negocio no tiene reservas')
   if (!ctx.puedeAdministrar) return fail('Solo dueños y administradores pueden cambiar los menús')
@@ -115,6 +116,11 @@ export async function guardarMenusGrupo(d: { desde: string; nota: string; menus:
   const txt = String(d.desde ?? '').trim()
   const desde = txt === '' ? null : Number(txt)
   if (desde !== null && (!Number.isInteger(desde) || desde < 2 || desde > 500)) return fail('La cantidad de personas tiene que estar entre 2 y 500')
+  const txtOblig = String(d.obligatorio ?? '').trim()
+  const obligatorio = txtOblig === '' ? null : Number(txtOblig)
+  if (obligatorio !== null && (!Number.isInteger(obligatorio) || obligatorio < 2 || obligatorio > 500)) return fail('La cantidad desde la que es obligatorio tiene que estar entre 2 y 500')
+  const recomendacion = String(d.recomendacion ?? '').trim()
+  if (recomendacion.length > 300) return fail('La recomendación puede tener hasta 300 letras')
   const nota = String(d.nota ?? '').trim()
   if (nota.length > 500) return fail('La aclaración puede tener hasta 500 letras')
   const vistos = new Set<string>()
@@ -141,7 +147,7 @@ export async function guardarMenusGrupo(d: { desde: string; nota: string; menus:
     const { error } = await ctx.supabase.from('reserva_menus_grupo').upsert(filas, { onConflict: 'id' })
     if (error) return fail('No se pudieron guardar los menús')
   }
-  const { error: ec } = await ctx.supabase.from('reservas_web_config').update({ menu_grupo_desde: desde, menu_grupo_nota: nota || null }).eq('negocio_id', ctx.negocio.id)
+  const { error: ec } = await ctx.supabase.from('reservas_web_config').update({ menu_grupo_desde: desde, menu_grupo_obligatorio_desde: obligatorio, menu_grupo_recomendacion: recomendacion || null, menu_grupo_carta: d.carta === true, menu_grupo_nota: nota || null }).eq('negocio_id', ctx.negocio.id)
   if (ec) return fail('No se pudo guardar la cantidad de personas o la aclaración')
   const slug = ctx.negocio.slug
   after(() => revalidatePath(`/reservar/${slug}`))

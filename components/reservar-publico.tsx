@@ -164,11 +164,15 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
   const [hora, setHora] = useState('')
   // los shows del día elegido (cada uno dice dónde es); si el show es de ciertos turnos y el cliente ya eligió un horario de otro turno, no se le avisa
   const turnoElegido = hora ? (slots?.find((x) => x.hora === hora)?.turno ?? turnos.find((t) => t.horas.includes(hora))?.nombre ?? null) : null
-  // menú de grupo: desde cierta cantidad de personas hay que elegir uno de los que se ofrecen en el turno del horario elegido (por eso aparece después del horario)
+  // menú de grupo: desde cierta cantidad de personas se muestran los que se ofrecen en el turno del horario elegido (por eso aparecen después del horario);
+  // elegir es obligatorio solo desde menu_grupo_obligatorio_desde; si es opcional se puede marcar «pedimos de la carta» o no tocar nada
   const [menu, setMenu] = useState('')
   const menusDelTurno = menus.filter((m) => showEnTurno(m.turnos, turnoElegido))
   const pideMenu = !!hora && !!cfg.menu_grupo_desde && personas >= cfg.menu_grupo_desde && menusDelTurno.length > 0
   const menuElegido = pideMenu ? menusDelTurno.find((m) => m.id === menu) ?? null : null
+  const menuObligatorio = pideMenu && !!cfg.menu_grupo_obligatorio_desde && personas >= cfg.menu_grupo_obligatorio_desde
+  const pideDeCarta = pideMenu && !menuObligatorio && cfg.menu_grupo_carta && menu === 'carta'
+  const elegirMenu = (v: string) => setMenu((actual) => (actual === v && !menuObligatorio ? '' : v))   // opcional: tocar de nuevo lo destilda
   const showsDelDia = useMemo(() => shows.filter((s) => s.fecha === fecha && showEnTurno(s.turnos, turnoElegido)), [shows, fecha, turnoElegido])
   const [modo, setModo] = useState<'elegir' | 'asesor' | null>(puedeElegir ? null : 'asesor')
   const [plano, setPlano] = useState<{ salones: SalonWeb[]; mesas: MesaWeb[] } | null>(null)
@@ -290,7 +294,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
     window.parent.postMessage({ tipo: 'rs-demo-whatsapp', texto: new URL(url).searchParams.get('text') ?? '' }, window.location.origin)
     return true
   }
-  const listoParaDatos = !!hora && (promos.length === 0 || !!promoElegida) && (!pideMenu || !!menuElegido) && (cualquiera || modo === 'asesor' || (modo === 'elegir' && seleccionValida))
+  const listoParaDatos = !!hora && (promos.length === 0 || !!promoElegida) && (!menuObligatorio || !!menuElegido) && (cualquiera || modo === 'asesor' || (modo === 'elegir' && seleccionValida))
   const enviar = (e: React.FormEvent) => {
     e.preventDefault(); if (enviando) return; setError(null)
     if (!!form.cumple_dia !== !!form.cumple_mes) { setError(tr('Completá el día y el mes del cumpleaños, o dejá los dos vacíos.')); return }
@@ -299,7 +303,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
       // Si el envío no responde (mala conexión) o falla, el botón no queda en "Guardando…" para siempre: se avisa y se puede tocar de nuevo con los datos cargados.
       let r: ResultadoReserva | { tecnico: CodigoError }
       try {
-        r = await enviarSolicitud(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', menu: menuElegido?.id ?? '', campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
+        r = await enviarSolicitud(slug, { sede: sedeId, fecha, hora, personas, ubicacion, tipo, opcion: promoElegida?.id ?? '', menu: menuElegido?.id ?? (pideDeCarta ? 'carta' : ''), campana, ...form, cumple_anio: form.cumple_dia && form.cumple_mes ? form.cumple_anio : '', nombre: unirNombre(form.nombre, form.apellido), mesas: modo === 'elegir' ? sel : [] })
       } finally { setEnviando(false) }
       if ('tecnico' in r) { setError(conCodigo('No pudimos guardar tu reserva. Revisá tu conexión y tocá de nuevo el botón.', r.tecnico)); refDatos.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
       if (r.ok) {
@@ -516,20 +520,29 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
           </div>
           {pideMenu && (
             <div data-menus-grupo>
-              <span className="label">{tr('Elegí el menú del grupo')}</span>
-              <p className="mb-2 text-xs text-rs-muted">{tr(`Para grupos de ${cfg.menu_grupo_desde} o más personas hay que elegir un menú.`)}</p>
+              <span className="label">{tr(menuObligatorio ? 'Elegí el menú del grupo' : 'Menú para tu grupo (opcional)')}</span>
+              {menuObligatorio
+                ? <p className="mb-2 text-xs text-rs-muted">{tr(`Para grupos de ${cfg.menu_grupo_obligatorio_desde} o más personas hay que elegir un menú.`)}</p>
+                : cfg.menu_grupo_recomendacion && <p data-recomendacion-menus className="mb-3 whitespace-pre-line text-sm font-semibold">{cfg.menu_grupo_recomendacion}</p>}
               {cfg.menu_grupo_nota && <p data-nota-menus className="mb-2 whitespace-pre-line rounded-md bg-rs-warn/10 px-3 py-2 text-sm text-rs-warn">{cfg.menu_grupo_nota}</p>}
               <div className="grid gap-2 sm:grid-cols-2">
                 {menusDelTurno.map((m) => (
-                  <button key={m.id} type="button" onClick={() => setMenu(m.id)} aria-pressed={menu === m.id} data-menu={m.nombre}
+                  <button key={m.id} type="button" onClick={() => elegirMenu(m.id)} aria-pressed={menu === m.id} data-menu={m.nombre}
                     className={'rounded-rs-lg border p-3 text-left transition ' + (menu === m.id ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}>
                     <span className="block font-semibold">{m.nombre}</span>
                     {m.descripcion && <span className="mt-0.5 block whitespace-pre-line text-xs text-rs-muted">{m.descripcion}</span>}
                     <span className="mt-1 block text-sm font-semibold text-rs-lime">{textoPrecioPromo({ precio: m.precio, modo_precio: m.modo })}</span>
                   </button>
                 ))}
+                {!menuObligatorio && cfg.menu_grupo_carta && (
+                  <button type="button" onClick={() => elegirMenu('carta')} aria-pressed={menu === 'carta'} data-menu-carta
+                    className={'rounded-rs-lg border p-3 text-left transition sm:col-span-2 ' + (menu === 'carta' ? 'border-rs-lime/70 bg-rs-lime/10' : 'border-rs-control hover:border-rs-lime/40')}>
+                    <span className="block font-semibold">{tr('Vamos a pedir de la carta para compartir')}</span>
+                    <span className="mt-0.5 block text-xs text-rs-muted">{tr('Elegís los platos en el local.')}</span>
+                  </button>
+                )}
               </div>
-              {!menuElegido && <p role="status" className="mt-1.5 text-xs text-rs-warn">{tr('Elegí un menú para seguir con la reserva.')}</p>}
+              {menuObligatorio && !menuElegido && <p role="status" className="mt-1.5 text-xs text-rs-warn">{tr('Elegí un menú para seguir con la reserva.')}</p>}
             </div>
           )}
         </section>
@@ -598,7 +611,7 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
               <div><label className="label" htmlFor="rw_obs">Comentarios (opcional)</label><textarea id="rw_obs" value={form.observaciones} onChange={campo('observaciones')} maxLength={400} rows={2} className="input w-full" /></div>
               <AvisoLluvia slug={slug} fecha={fecha} hora={hora} personas={personas} ubicacion={ubicacion} sede={sedeId} />
               <input type="text" name="web" value={form.web} onChange={campo('web')} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuandoVista(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{menuElegido ? ` · ${menuElegido.nombre}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
+              <div className="rounded-md bg-rs-raised/50 px-3 py-2 text-sm"><b className="capitalize">{fechaTxt(fecha)}</b> · {cuandoVista(hora)} · {personas} personas{sede && conPasoSede ? ` · ${sede.nombre}` : ''}{ubicacion ? ` · ${ubicTexto(ubicacion)}` : ''}{promoElegida ? ` · ${promoElegida.nombre}` : ''}{menuElegido ? ` · ${menuElegido.nombre}` : ''}{pideDeCarta ? ` · ${tr('Pedimos de la carta')}` : ''}{modo === 'elegir' && mesasSel.length ? ` · Mesa ${mesasSel.map((m) => m.numero).join(' + ')}` : ''}</div>
               <button disabled={enviando} className="btn btn-primary h-12 w-full text-base">{enviando ? 'Guardando…' : sinWA ? 'Reservar' : 'Reservar y enviar por WhatsApp'}</button>
               <p className="text-center text-xs text-rs-muted">{sinWA ? 'Tu reserva queda registrada y sujeta a confirmación del local.' : tr('No te pedimos el teléfono: usamos el de tu WhatsApp. La reserva se registra cuando nos mandás el mensaje.')}</p>
             </form>
