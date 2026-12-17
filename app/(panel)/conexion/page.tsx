@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { Smartphone } from 'lucide-react'
 import { ConexionLista } from '@/components/conexion-ui'
 import SoloNumerosCard from '@/components/solo-numeros'
-import { leerSoloNumeros } from '@/lib/solo-numeros'
+import { haySoloNumeros, leerSoloNumeros } from '@/lib/solo-numeros'
 import { getContexto } from '@/lib/context'
 import { ERRORES_CONEXION } from '@/lib/conexion'
 import { llamarConexion } from '@/lib/conexion-servidor'
@@ -26,7 +26,7 @@ export default async function ConexionPage() {
         <p className="text-sm text-rs-muted">{ctx.negocio.nombre} · el WhatsApp que usa el bot. Si se desconecta, lo volvés a vincular desde acá con un código QR.</p>
       </div>
       <ConexionLista sesiones={ctx.sesionesWaha} inicial={inicial} />
-      {ctx.sinRestriccionSede && <SoloNumerosCard {...leerSoloNumeros(ctx.negocio.modulos)} />}
+      {ctx.sinRestriccionSede && haySoloNumeros(ctx.negocio.modulos) && <SoloNumerosCard {...leerSoloNumeros(ctx.negocio.modulos)} />}
     </div>
   )
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { getContexto } from '@/lib/context'
-import { MAX_NUMEROS, leerSoloNumeros, type SoloNumeros } from '@/lib/solo-numeros'
+import { MAX_NUMEROS, haySoloNumeros, leerSoloNumeros, type SoloNumeros } from '@/lib/solo-numeros'
 import { createAdminClient } from '@/lib/supabase/server'
 import type { ActionResult } from './actions'
 
@@ -17,6 +17,7 @@ async function cambiar(fn: (actual: SoloNumeros) => SoloNumeros | string): Promi
   const admin = createAdminClient()
   const { data } = await admin.from('negocios').select('modulos').eq('id', ctx.negocio.id).single()
   if (!data) return fail('No se pudo leer el negocio')
+  if (!haySoloNumeros(data.modulos)) return fail('El bot de este negocio todavía no tiene esta función')
   const nuevo = fn(leerSoloNumeros(data.modulos))
   if (typeof nuevo === 'string') return fail(nuevo)
   const { error } = await admin.from('negocios').update({ modulos: { ...(data.modulos as Record<string, unknown>), solo_numeros: nuevo } }).eq('id', ctx.negocio.id)
