@@ -1,15 +1,15 @@
 import { ambos, leerOrden } from '@/lib/orden'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { PauseCircle, Search } from 'lucide-react'
+import { PauseCircle, Search, UserCheck } from 'lucide-react'
 import Paginacion from '@/components/paginacion'
 import { ListaPausados, PausarChatForm, ReactivarTodosBtn, type PausadoUI } from '@/components/pausados-ui'
 import { getContexto } from '@/lib/context'
 import { listarPausados } from '@/lib/pausados'
 import { MOTIVOS_PAUSA, labelMotivoPausa, leerPausaAuto, motivoValido, textoPausa } from '@/lib/pausas'
 import { createAdminClient } from '@/lib/supabase/server'
-import SoloNumerosCard from '@/components/solo-numeros'
-import { haySoloNumeros, leerSoloNumeros } from '@/lib/solo-numeros'
+import ChatsExceptuados from '@/components/chats-exceptuados'
+import { botApagado, haySoloNumeros, leerSoloNumeros, mismoNumero } from '@/lib/solo-numeros'
 import { numPagina, paginar } from '@/lib/paginacion'
 
 export default async function PausadosPage({ searchParams }: { searchParams: Promise<{ motivo?: string; q?: string; pagina?: string; orden?: string }> }) {
@@ -17,6 +17,26 @@ export default async function PausadosPage({ searchParams }: { searchParams: Pro
   if (!ctx.puedeApagarBot) redirect('/')   // solo los negocios con el botón de apagado y los roles que pueden usarlo
   const sp = await searchParams
   const todos = await listarPausados(ctx)
+
+  // Con el bot apagado esta pantalla muestra los chats exceptuados (los pausados se conservan y vuelven al encenderlo)
+  if (ctx.tieneApagadoBot && haySoloNumeros(ctx.negocio.modulos) && botApagado(ctx.negocio)) {
+    const { numeros } = leerSoloNumeros(ctx.negocio.modulos)
+    const nombres = numeros.length ? ((await createAdminClient().from('clientes').select('telefono, nombre').eq('negocio_id', ctx.negocio.id).in('telefono', numeros)).data ?? []) : []
+    const filas = numeros.map((numero) => {
+      const pausado = todos.find((c) => mismoNumero(c.telefono, numero))
+      return { numero, nombre: (nombres.find((c) => c.telefono === numero)?.nombre as string | undefined) ?? pausado?.nombre_whatsapp ?? null, pausadoId: pausado?.id ?? null }
+    })
+    return (
+      <div className="space-y-5">
+        <div className="animate-fade-up">
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl"><UserCheck className="text-rs-lime" size={22} />Chats exceptuados</h1>
+          <p className="text-sm text-rs-muted">{ctx.negocio.nombre} · el bot está apagado: solo les contesta a estos chats. Al encenderlo vuelven los chats pausados; las dos listas se conservan.</p>
+        </div>
+        <ChatsExceptuados filas={filas} puedeEditar={ctx.sinRestriccionSede} />
+      </div>
+    )
+  }
+
   const nombresSede = new Map(ctx.sedesTodas.map((x) => [x.id, x.nombre]))
 
   const motivo = MOTIVOS_PAUSA.some((m) => m.value === sp.motivo) ? sp.motivo! : 'todos'
@@ -81,8 +101,6 @@ export default async function PausadosPage({ searchParams }: { searchParams: Pro
         Pausa automática: consulta o reclamo <span className="font-medium text-rs-text">{textoPausa(auto.consulta).toLowerCase()}</span> · solicitud de reserva <span className="font-medium text-rs-text">{textoPausa(auto.reserva).toLowerCase()}</span> · otros <span className="font-medium text-rs-text">{textoPausa(auto.otro).toLowerCase()}</span>.
         {ctx.puedeAdministrar ? <> <Link href="/configuracion#pausas" className="text-rs-lime hover:underline">Cambiar</Link></> : null}
       </p>
-
-      {ctx.sesionesWaha.length > 0 && ctx.sinRestriccionSede && haySoloNumeros(ctx.negocio.modulos) && <SoloNumerosCard {...leerSoloNumeros(ctx.negocio.modulos)} />}
 
       <div className="grid grid-cols-3 gap-3">
         {[['Consultas', conteo.consulta, 'text-rs-warn'], ['Solicitudes de reserva', conteo.reserva, 'text-rs-lav'], ['Otros', conteo.otro, 'text-rs-muted']].map(([l, n, c], i) => (

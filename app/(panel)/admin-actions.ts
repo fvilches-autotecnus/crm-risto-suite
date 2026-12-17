@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { leerModulosForm, resolverModulos } from '@/lib/modulos'
+import { sinApagado } from '@/lib/solo-numeros'
 import { getContexto, type Contexto, type Rol } from '@/lib/context'
 import { createAdminClient } from '@/lib/supabase/server'
 import { ROLES, ROLES_BAJOS, SLUG_RE, USUARIO_RE, emailInterno } from '@/lib/roles'
@@ -102,7 +103,7 @@ export async function actualizarNegocio(_prev: ActionResult | null, fd: FormData
     aforo_maximo_reservas: aforo,
     ...(zona ? { zona_horaria: zona } : {}),
     activo: fd.get('activo') === 'on',
-    modulos: { ...(actual.modulos as Record<string, unknown>), ...(fd.get('__modulos') ? leerModulosForm(fd) : {}), apagado_bot: fd.get('apagado_bot') === 'on' },
+    modulos: sinApagado({ ...(actual.modulos as Record<string, unknown>), ...(fd.get('__modulos') ? leerModulosForm(fd) : {}), apagado_bot: fd.get('apagado_bot') === 'on' }),
   }).eq('id', id)
   if (error) return fail('No se pudo guardar el negocio')
   refrescar()

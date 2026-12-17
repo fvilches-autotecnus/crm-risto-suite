@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { haySoloNumeros, leerSoloNumeros, sinApagado } from '@/lib/solo-numeros'
 import { borrarComprobante, revisarComprobante, subirComprobante } from '@/lib/comprobantes'
 import { getContexto, NEGOCIO_COOKIE, SEDE_COOKIE } from '@/lib/context'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
@@ -77,7 +78,14 @@ export async function cambiarEstadoBot(activo: boolean): Promise<ActionResult> {
   const ctx = await getContexto()
   if (!ctx.tieneApagadoBot) return fail('Este negocio no tiene habilitado el botón de apagado del bot')
   if (!ctx.puedeApagarBot) return fail('No tenés permiso para cambiar el estado del bot')
-  const { error } = await createAdminClient().from('negocios').update({ bot_activo: !!activo }).eq('id', ctx.negocio.id)
+  const admin = createAdminClient()
+  const { data } = await admin.from('negocios').select('modulos').eq('id', ctx.negocio.id).single()
+  if (!data) return fail('No se pudo leer el negocio')
+  // En los bots con filtro, «apagar» es contestar solo a los chats exceptuados: el bot queda encendido y el filtro hace el resto.
+  const cambios = haySoloNumeros(data.modulos)
+    ? { bot_activo: true, modulos: { ...(data.modulos as Record<string, unknown>), solo_numeros: { ...leerSoloNumeros(data.modulos), activo: !activo } } }
+    : { bot_activo: !!activo }
+  const { error } = await admin.from('negocios').update(cambios).eq('id', ctx.negocio.id)
   if (error) return fail('No se pudo cambiar el estado del bot')
   revalidatePath('/', 'layout')
   return { ok: true }
@@ -91,7 +99,7 @@ export async function guardarFuncionesNegocio(_prev: ActionResult | null, fd: Fo
   const admin = createAdminClient()
   const { data: actual, error: e1 } = await admin.from('negocios').select('modulos').eq('id', ctx.negocio.id).single()
   if (e1 || !actual) return fail('No se pudo leer el negocio')
-  const modulos = { ...(actual.modulos as Record<string, unknown>), apagado_bot: fd.get('apagado_bot') === 'on' }
+  const modulos = sinApagado({ ...(actual.modulos as Record<string, unknown>), apagado_bot: fd.get('apagado_bot') === 'on' })
   const { error } = await admin.from('negocios').update({ modulos }).eq('id', ctx.negocio.id)
   if (error) return fail('No se pudo guardar')
   revalidatePath('/', 'layout')

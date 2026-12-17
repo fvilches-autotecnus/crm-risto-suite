@@ -7,13 +7,16 @@ import { useConfirm, useToast } from '@/components/feedback'
 import { Spinner } from '@/components/ui'
 
 // Interruptor del bot de WhatsApp. Apagar pide confirmación; encender no.
-export default function BotToggle({ activo, puedeCambiar }: { activo: boolean; puedeCambiar: boolean }) {
+/** `exceptuados`: cuántos chats seguirían atendidos con el bot apagado (null = este bot no tiene exceptuados). */
+export default function BotToggle({ activo, puedeCambiar, exceptuados = null }: { activo: boolean; puedeCambiar: boolean; exceptuados?: number | null }) {
   const [pending, start] = useTransition()
   const confirmar = useConfirm()
   const toast = useToast()
 
   const cambiar = async () => {
-    if (activo && !(await confirmar({ titulo: '¿Apagar el bot?', texto: 'Deja de responder los mensajes de WhatsApp y no se registran conversaciones hasta que lo vuelvas a encender.', confirmar: 'Apagar bot', peligro: true }))) return
+    if (activo && !(await confirmar({ titulo: '¿Apagar el bot?', texto: exceptuados === null ? 'Deja de responder los mensajes de WhatsApp y no se registran conversaciones hasta que lo vuelvas a encender.'
+      : exceptuados === 0 ? 'Deja de responder los mensajes de WhatsApp. Si querés que siga contestando a algunos, agregalos en Chats exceptuados.'
+      : `Deja de responder los mensajes de WhatsApp, salvo a ${exceptuados === 1 ? 'el chat exceptuado' : `los ${exceptuados} chats exceptuados`}.`, confirmar: 'Apagar bot', peligro: true }))) return
     start(async () => {
       const r = await cambiarEstadoBot(!activo)
       if (r.ok) toast({ tipo: activo ? 'info' : 'ok', texto: activo ? 'Bot apagado' : 'Bot encendido' })

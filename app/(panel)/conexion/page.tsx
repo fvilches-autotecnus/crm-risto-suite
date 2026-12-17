@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation'
 import { Smartphone } from 'lucide-react'
 import { ConexionLista } from '@/components/conexion-ui'
-import SoloNumerosCard from '@/components/solo-numeros'
-import { haySoloNumeros, leerSoloNumeros } from '@/lib/solo-numeros'
+import Link from 'next/link'
+import { haySoloNumeros } from '@/lib/solo-numeros'
 import { getContexto } from '@/lib/context'
 import { ERRORES_CONEXION } from '@/lib/conexion'
 import { llamarConexion } from '@/lib/conexion-servidor'
@@ -26,7 +26,9 @@ export default async function ConexionPage() {
         <p className="text-sm text-rs-muted">{ctx.negocio.nombre} · el WhatsApp que usa el bot. Si se desconecta, lo volvés a vincular desde acá con un código QR.</p>
       </div>
       <ConexionLista sesiones={ctx.sesionesWaha} inicial={inicial} />
-      {ctx.sinRestriccionSede && haySoloNumeros(ctx.negocio.modulos) && <SoloNumerosCard {...leerSoloNumeros(ctx.negocio.modulos)} />}
+      {ctx.tieneApagadoBot && ctx.puedeApagarBot && haySoloNumeros(ctx.negocio.modulos) && (
+        <p className="card p-4 text-sm text-rs-muted">Para probar el bot sin que les conteste a los clientes: apagalo con el botón de arriba y agregá tu número en <Link href="/pausados" className="text-rs-lime underline-offset-2 hover:underline">Chats exceptuados</Link>.</p>
+      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { RUTAS_SOLO_DEMO } from '@/lib/demo'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, CalendarDays, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, Scale, MessageCircleQuestion, MessagesSquare, MonitorSmartphone, PauseCircle, Hourglass, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon } from 'lucide-react'
+import { Armchair, BarChart3, Bot, Inbox, BookOpen, BookOpenText, Building2, Cake, CalendarCheck, CalendarDays, ClipboardList, Clapperboard, CornerUpRight, Gift, Megaphone, LayoutGrid, Scale, MessageCircleQuestion, MessagesSquare, MonitorSmartphone, PauseCircle, Hourglass, Settings, ShoppingBag, Smartphone, Star, Ticket, Users, Sparkles, type LucideIcon, UserCheck } from 'lucide-react'
 
 interface Tab { href: string; label: string; icon: LucideIcon; modulo?: string }
 
@@ -59,9 +59,11 @@ const PLATAFORMA: Tab[] = [{ href: '/comparar', label: 'Comparar', icon: Scale }
 
 interface Grupo { id: string; label: string; icon: LucideIcon; tabs: Tab[] }
 
-export default function Nav({ esSuperadmin = false, soloAnalitica = false, soloDemo = false, pausados = 0, modulos = {} }: { esSuperadmin?: boolean; soloAnalitica?: boolean; soloDemo?: boolean; pausados?: number; modulos?: Record<string, boolean> }) {
+export default function Nav({ esSuperadmin = false, soloAnalitica = false, soloDemo = false, pausados = 0, exceptuados = false, modulos = {} }: { esSuperadmin?: boolean; soloAnalitica?: boolean; soloDemo?: boolean; pausados?: number; exceptuados?: boolean; modulos?: Record<string, boolean> }) {
   const pathname = usePathname()
-  const visibles = TABS.filter((t) => (!soloAnalitica || ['/resumen', '/metricas', '/cumpleanos', '/ayuda'].includes(t.href)) && (!soloDemo || RUTAS_SOLO_DEMO.has(t.href)) && (!t.modulo || modulos[t.modulo] === true))   // soloAnalitica: rol marketing
+  // con el bot apagado, la pestaña de chats pausados muestra los exceptuados
+  const tabs = exceptuados ? TABS.map((t) => (t.href === '/pausados' ? { ...t, label: 'Chats exceptuados', icon: UserCheck } : t)) : TABS
+  const visibles = tabs.filter((t) => (!soloAnalitica || ['/resumen', '/metricas', '/cumpleanos', '/ayuda'].includes(t.href)) && (!soloDemo || RUTAS_SOLO_DEMO.has(t.href)) && (!t.modulo || modulos[t.modulo] === true))   // soloAnalitica: rol marketing
   const porHref = new Map(visibles.map((t) => [t.href, t]))
   const grupos: Grupo[] = GRUPOS.map((g) => ({ id: g.id, label: g.label, icon: g.icon, tabs: g.hrefs.flatMap((h) => porHref.get(h) ?? []) })).filter((g) => g.tabs.length > 0)
   if (esSuperadmin) grupos.push({ id: 'plataforma', label: 'Plataforma', icon: Building2, tabs: PLATAFORMA })

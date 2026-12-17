@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { leerSoloNumeros } from '@/lib/solo-numeros'
+import { botApagado, haySoloNumeros, leerSoloNumeros } from '@/lib/solo-numeros'
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import Image from 'next/image'
@@ -37,7 +37,9 @@ function ConImpresion({ activa, desde, negocio, negocioId, puedeEscribir, childr
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getContexto()
-  const soloNumeros = leerSoloNumeros(ctx.negocio.modulos)
+  const apagado = ctx.tieneApagadoBot && botApagado(ctx.negocio)
+  const exceptuados = apagado && haySoloNumeros(ctx.negocio.modulos)   // con el bot apagado, «Chats pausados» pasa a ser «Chats exceptuados»
+  const lista = leerSoloNumeros(ctx.negocio.modulos).numeros
   const clavePush = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''
   const [pausados, notificaciones, cfgImpresion, apagadosPush] = await Promise.all([
     ctx.puedeApagarBot ? contarPausados(ctx) : 0,   // chats que el bot dejó esperando a una persona
@@ -69,7 +71,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              {ctx.tieneApagadoBot && !ctx.esMarketing && <BotToggle activo={ctx.negocio.bot_activo} puedeCambiar={ctx.puedeApagarBot} />}
+              {ctx.tieneApagadoBot && !ctx.esMarketing && <BotToggle activo={!apagado} puedeCambiar={ctx.puedeApagarBot} exceptuados={haySoloNumeros(ctx.negocio.modulos) ? lista.length : null} />}
               {apagadosPush && <AvisosPush negocios={apagadosPush.negocios} apagadosInicial={apagadosPush.apagados} clavePublica={clavePush} listo={!!clavePush} />}
               {notificaciones && <CampanaNotificaciones key={ctx.negocio.id} inicial={notificaciones} />}
               <span className="hidden text-sm font-semibold md:inline">{ctx.nombreUsuario}</span>
@@ -78,19 +80,15 @@ export default async function PanelLayout({ children }: { children: React.ReactN
               </form>
             </div>
           </div>
-          <Nav esSuperadmin={ctx.esSuperadmin} soloAnalitica={ctx.esMarketing} soloDemo={ctx.esDemo} pausados={pausados} modulos={{ ...ctx.modulosActivos, programacion: ctx.modulosActivos.reservas && ctx.puedeAdministrar, pausados: ctx.puedeApagarBot, conexion: ctx.puedeReconectar }} />
+          <Nav esSuperadmin={ctx.esSuperadmin} soloAnalitica={ctx.esMarketing} soloDemo={ctx.esDemo} pausados={exceptuados ? 0 : pausados} exceptuados={exceptuados} modulos={{ ...ctx.modulosActivos, programacion: ctx.modulosActivos.reservas && ctx.puedeAdministrar, pausados: ctx.puedeApagarBot, conexion: ctx.puedeReconectar }} />
         </header>
-        {ctx.tieneApagadoBot && !ctx.negocio.bot_activo && !ctx.esMarketing && (
+        {apagado && !ctx.esMarketing && (
           <div role="status" className="animate-fade-in border-b border-rs-danger/30 bg-rs-danger/10 px-4 py-2 text-center text-sm text-rs-danger">
-            El bot está apagado: no responde ni registra los mensajes de WhatsApp. {ctx.puedeApagarBot ? 'Encendelo desde el botón de arriba.' : 'Pedile a un encargado que lo encienda.'}
+            {!exceptuados ? <>El bot está apagado: no responde ni registra los mensajes de WhatsApp. {ctx.puedeApagarBot ? 'Encendelo desde el botón de arriba.' : 'Pedile a un encargado que lo encienda.'}</>
+              : <>El bot está apagado: {lista.length === 0 ? 'no le contesta a nadie.' : lista.length === 1 ? 'solo contesta a 1 chat exceptuado.' : `solo contesta a ${lista.length} chats exceptuados.`}{ctx.puedeApagarBot && <> <Link href="/pausados" className="font-semibold underline underline-offset-2">Ver chats exceptuados</Link></>}</>}
           </div>
         )}
-        {soloNumeros.activo && ctx.sesionesWaha.length > 0 && !ctx.esMarketing && (
-            <div role="status" className="border-b border-rs-warn/40 bg-rs-warn/10 px-4 py-2 text-center text-sm text-rs-warn">
-              El bot de WhatsApp contesta solo a {soloNumeros.numeros.length === 1 ? '1 número' : `${soloNumeros.numeros.length} números`}: los demás no reciben respuesta.{ctx.puedeReconectar && <> <Link href="/conexion" className="font-semibold underline underline-offset-2">Cambiar</Link></>}
-            </div>
-          )}
-          <main className="mx-auto max-w-[1280px] px-4 py-6">{children}</main>
+        <main className="mx-auto max-w-[1280px] px-4 py-6">{children}</main>
       </div>
       </ConImpresion>
       </ZonaProvider>
