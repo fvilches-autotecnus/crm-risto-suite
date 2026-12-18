@@ -19,7 +19,6 @@ import { ESTADOS, ESTADOS_AVISO, ESTADOS_OCUPAN, avisaReservaManual, esEstadoAvi
 export interface ActionResult {
   ok: boolean
   error?: string
-  aforo?: boolean            // true = la reserva supera un aforo (se puede guardar igual con forzar=1)
   detalle?: ChequeoAforo[]
   aviso?: 'enviado' | 'no_disponible' | 'fallo'   // resultado del aviso al cliente (solo si se pidió avisar)
   cantidad?: number         // cuántos registros afectó una acción masiva (ej. chats reactivados)
@@ -332,19 +331,8 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
   const errorAdjunto = comprobante ? revisarComprobante(comprobante) : null
   if (errorAdjunto) return fail(errorAdjunto)
 
-  // Aforo: si la reserva ocupa lugar y hay fecha, se verifica contra las reglas (sede / ubicación / franja). Se puede guardar igual.
-  if (fecha && fd.get('forzar') !== '1') {
-    let ocupa = true
-    if (id) {
-      const { data: actual } = await ctx.supabase.from('reservas').select('estado').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()
-      ocupa = !actual || ESTADOS_OCUPAN.includes(actual.estado as EstadoReserva)
-    }
-    if (ocupa) {
-      const chk = await chequearReserva(ctx, { sucursal_id: sucursalId, ubicacion, hora: hora || null, fecha, personas: cantidad, excluirId: id || undefined })
-      const excede = chk.filter((c) => c.excede)
-      if (excede.length) return { ok: false, aforo: true, detalle: chk, error: 'Se supera el aforo: ' + excede.map((c) => `${c.etiqueta} (${c.despues} de ${c.maximo})`).join(' · ') }
-    }
-  }
+  // Aforo: una reserva cargada a mano en el panel se guarda siempre, aunque el aforo esté completo. El formulario avisa en vivo (consultarAforo)
+  // pero no frena: el tope solo corta las reservas que hace el cliente (sitio web y bot).
 
   const { supabase, negocio } = ctx
   // mesas elegidas en el plano (solo al crear): se asignan apenas existe la reserva

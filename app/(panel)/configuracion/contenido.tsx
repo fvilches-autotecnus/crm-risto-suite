@@ -316,7 +316,7 @@ export async function Configuracion({ searchParams, solo }: { searchParams: Prom
           <div className="mt-3"><ConfigCalendario ambitos={ambitos} extras={diasExtra} sedes={sedesAmbito.map((x) => ({ id: x.id, nombre: x.nombre }))} hoy={hoy} puedeAdministrar={ctx.puedeAdministrar} /></div>
         </Seccion>}
 
-        {hay.aforo && <Seccion id="aforo" i={n++} titulo="Aforo" texto="Se muestra en el dashboard, avisa al llegar al 90% y advierte al cargar una reserva que supera el cupo (se puede guardar igual).">
+        {hay.aforo && <Seccion id="aforo" i={n++} titulo="Aforo" texto="Se muestra en el dashboard, avisa al llegar al 90% y advierte al cargar una reserva que supera el cupo (las reservas que cargás a mano se guardan siempre; el tope solo frena las que hacen los clientes).">
           <h3 className="mt-4 text-sm font-semibold">{esSede ? `Total por día de ${sedeAmb!.nombre}` : conSedes ? 'Total por día del negocio' : 'Total por día'}</h3>
           <p className="text-xs text-rs-muted">Máximo de personas con reserva (nueva o confirmada) en un mismo día.{esSede ? (restringido ? ' Vacío: sin tope propio.' : ' Vacío: sin tope propio (rige el del negocio, si tiene).') : conSedes ? ' Lo usan las sedes que no tienen un total propio.' : ''}</p>
           <AforoForm aforo={esSede ? sedeAmb!.aforo_maximo_reservas : negocio.aforo_maximo_reservas} puedeEditar={ctx.puedeAdministrar} sedeId={sedeAmb?.id} />

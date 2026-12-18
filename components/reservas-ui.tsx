@@ -204,7 +204,7 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
   const ubicacionesSede = [...new Set(op.ubicaciones.filter((u) => !u.sucursal_id || u.sucursal_id === sedeElegida).map((u) => u.nombre))]
   useEffect(() => { if (ubic && !ubicacionesSede.includes(ubic)) setUbic('') }, [sedeElegida]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // cada cambio de datos relevantes: se consulta el aforo (con pausa para no consultar en cada tecla) y se anula "guardar igual"
+  // cada cambio de datos relevantes: se consulta el aforo para avisar en el formulario (con pausa para no consultar en cada tecla); nunca impide guardar
   useEffect(() => {
     const n = Number(personas)
     if (!fecha || !(n > 0)) { setDetalle([]); return }
@@ -223,7 +223,6 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
   return (
     <form {...formProps} className="grid grid-cols-2 gap-2.5 sm:grid-cols-6 sm:gap-3">
       {reserva && <input type="hidden" name="id" value={reserva.id} />}
-      <input type="hidden" name="forzar" defaultValue="" />
       <div className="col-span-2 sm:col-span-4">
         <NombreApellidoInput id="cliente_nombre" name="cliente_nombre" defaultValue={reserva?.cliente_nombre ?? ''} labelNombre="Nombre del titular" nombreRequerido />
       </div>
@@ -309,11 +308,6 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       {state && !state.ok && (
         <div role="alert" className="col-span-2 animate-fade-in sm:col-span-6 rounded-rs border border-rs-danger/40 bg-rs-danger/10 px-3 py-2 text-sm text-rs-danger">
           <p>{state.error}</p>
-          {state.aforo && (
-            <button type="button" disabled={pending} onClick={() => { const f = formRef.current; if (!f) return; (f.elements.namedItem('forzar') as HTMLInputElement).value = '1'; f.requestSubmit() }} className="btn btn-sm btn-danger mt-2">
-              Guardar igual de todos modos
-            </button>
-          )}
         </div>
       )}
       <div className="sticky bottom-0 z-10 col-span-2 -mx-1 -mb-1 mt-1 flex justify-end gap-2 border-t border-rs-border/60 bg-rs-card px-1 pb-1 pt-2.5 sm:col-span-6">
