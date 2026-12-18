@@ -63,6 +63,7 @@ export const MANUAL: SeccionManual[] = [
     bloques: [
       { t: 'p', x: 'Muestra cómo viene el día: **Reservas hoy**, **Personas hoy**, **Pendientes** (las que todavía hay que revisar) y **Reservas semana**; el **aforo del día** (cuánto del cupo del local está tomado) y la lista de **reservas del día**. Con las flechas pasás al día anterior o al siguiente. Las reservas que cargó una persona a mano desde el CRM llevan la marca **Manual** al lado del nombre (en el Dashboard y en Reservas); a esas **no se les avisa al cliente** por WhatsApp al cambiar su estado.' },
       { t: 'p', x: 'Las **alertas activas** te avisan, por ejemplo, cuando el aforo llega al 90 %. El aforo se configura en Configuración → Aforo.' },
+      { t: 'p', x: '**Llenar el aforo a mano** (en los negocios que lo tienen activado). Arriba del cuadro de aforo hay un botón por turno, por ejemplo **Llenar ALMUERZO**: marca ese turno como completo aunque todavía no haya llegado al tope. El sitio de reservas y el bot pasan a decir que está completo (el bot de «reservar para hoy» responde como cuando se llena solo). Las reservas que cargás a mano en el panel siguen entrando. Con **Reabrir** el turno vuelve a ofrecerse según el aforo real.' },
       { t: 'p', x: 'Si tu negocio no tiene el módulo Reservas, en su lugar el inicio te muestra los módulos que tiene encendidos y los que se pueden sumar.' },
     ],
   },

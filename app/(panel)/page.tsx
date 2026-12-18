@@ -6,6 +6,7 @@ import { CalendarCheck2, ChevronLeft, ChevronRight, Printer } from 'lucide-react
 import { AforoLista, Tile } from '@/components/dashboard-ui'
 import { NuevaReservaBtn, ReservasTabla } from '@/components/reservas-ui'
 import { cargarReglas, etiquetaRegla, personasPorTurno, turnoRegla, usoPorRegla } from '@/lib/aforo'
+import { conMarcas, marcasDelDia, turnosLlenables } from '@/lib/aforo-llenado'
 import { getContexto } from '@/lib/context'
 import { fechaLarga, formatoHoraDe, hoyEn, inicioSemana, sumarDias, zonaOk } from '@/lib/fechas'
 import { ESTADOS_OCUPAN, RESERVA_COLS, ocupaLugar, type EstadoReserva, type Reserva } from '@/lib/reservas'
@@ -79,6 +80,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     .sort((a, b) => a.ordenTurno.localeCompare(b.ordenTurno) || a.turno.localeCompare(b.turno) || a.detalle.localeCompare(b.detalle, 'es'))
 
   const alertaAforo = (await cargarConfigReservas(ctx)).alerta_aforo_pct
+  // «Llenar el aforo» a mano (solo La Surfera por ahora: negocios con la bandera llenar_aforo): un botón por turno, de hoy en adelante
+  const llenarOn = ctx.negocio.modulos?.llenar_aforo === true && ctx.puedeEscribir && reglas.length > 0
+  const turnosMarcables = ctx.negocio.modulos?.llenar_aforo === true && reglas.length > 0 ? conMarcas(turnosLlenables(reglas, dia, op.porTurno, formatoHoraDe(negocio.zona_horaria)), await marcasDelDia(ctx, dia)) : []
   const alertas: { texto: string; tono: 'warn' | 'danger' }[] = []
   for (const b of bloqueos ?? []) {
     alertas.push({ tono: 'warn', texto: `Fecha bloqueada${b.ubicaciones?.length ? ` en ${b.ubicaciones.join(', ')}` : ''}${b.hora_desde ? ` (${textoFranja(op.porTurno, b.hora_desde, b.hora_hasta, false, formatoHoraDe(negocio.zona_horaria))})` : ''}${b.motivo ? `: ${b.motivo}` : ''}` })
@@ -87,6 +91,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     const pct = Math.round((f.usado / f.maximo) * 100)
     if (pct >= alertaAforo) alertas.push({ tono: 'danger', texto: `Aforo ${f.etiqueta}: ${pct}% (${f.usado} de ${f.maximo} personas)` })
   }
+  for (const t of turnosMarcables) if (t.marcaId) alertas.push({ tono: 'danger', texto: `${t.titulo}: aforo marcado como completo a mano — el sitio y el bot no aceptan más reservas` })
   const sinConfirmar = reservasDia.filter((r) => ['nueva', 'sin_revisar', 'en_revision'].includes(r.estado)).length
   if (sinConfirmar) alertas.push({ tono: 'warn', texto: `${sinConfirmar} reserva${sinConfirmar > 1 ? 's' : ''} de este día sin confirmar` })
   if (dia === hoy && cumplesHoy) alertas.push({ tono: 'warn', texto: `${cumplesHoy} cumpleaños hoy — mirá la pestaña Cumpleaños para asignar el regalo` })
@@ -117,7 +122,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Tile i={3} valor={semanaActual.length} etiqueta="Reservas semana" color="text-rs-lav" sub={`${delta(semanaActual.length - semanaPrevia.length)} vs semana ant.`} subColor={semanaActual.length - semanaPrevia.length >= 0 ? 'text-rs-ok' : 'text-rs-danger'} />
       </div>
 
-      {filasAforo.length > 0 && <AforoLista filas={filasAforo} alerta={alertaAforo} totales={totalesTurno} />}
+      {filasAforo.length > 0 && <AforoLista filas={filasAforo} alerta={alertaAforo} totales={totalesTurno} llenar={llenarOn && dia >= hoy && turnosMarcables.length > 0 ? { fecha: dia, turnos: turnosMarcables.map((t) => ({ titulo: t.titulo, desde: t.desde, hasta: t.hasta, marcaId: t.marcaId })) } : undefined} />}
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

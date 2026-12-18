@@ -20,7 +20,7 @@ export interface Negocio {
   aforo_maximo_reservas: number | null
   bot_activo: boolean
   /** Lo que el negocio tiene guardado: un módulo por clave del catálogo (lib/modulos.ts) más dos banderas que no son módulos. */
-  modulos: Partial<Record<ModuloClave | 'crm' | 'apagado_bot', boolean>>
+  modulos: Partial<Record<ModuloClave | 'crm' | 'apagado_bot' | 'llenar_aforo', boolean>>
 }
 
 export interface Sede {

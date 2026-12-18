@@ -1,8 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { Barra, Contador } from '@/components/ui'
+import { useTransition } from 'react'
+import { ChevronDown, Lock, LockOpen } from 'lucide-react'
+import { llenarAforo, reabrirAforo } from '@/app/(panel)/aforo-llenado-actions'
+import { useConfirm, useToast } from '@/components/feedback'
+import { Barra, Contador, Spinner } from '@/components/ui'
 
 export function Tile({ valor, etiqueta, sub, color, subColor, i = 0 }: { valor: number; etiqueta: string; sub: string; color: string; subColor?: string; i?: number }) {
   return (
@@ -14,6 +17,39 @@ export function Tile({ valor, etiqueta, sub, color, subColor, i = 0 }: { valor: 
   )
 }
 
+/** «Llenar el aforo» a mano: un botón por turno del día. `marcaId` = el turno ya está marcado como completo (se puede reabrir). */
+export interface LlenarAforo { fecha: string; turnos: { titulo: string; desde: string | null; hasta: string | null; marcaId: string | null }[] }
+
+function LlenarAforoBotones({ llenar }: { llenar: LlenarAforo }) {
+  const [pending, start] = useTransition()
+  const confirmar = useConfirm()
+  const toast = useToast()
+  const llenarTurno = async (t: LlenarAforo['turnos'][number]) => {
+    if (!(await confirmar({ titulo: `¿Marcar ${t.titulo} como completo?`, texto: 'El sitio de reservas y el bot van a decir que ese turno está completo y no van a aceptar más reservas. Las que cargues a mano siguen entrando. Lo podés reabrir cuando quieras.', confirmar: 'Marcar completo', peligro: true }))) return
+    start(async () => {
+      const r = await llenarAforo({ fecha: llenar.fecha, desde: t.desde, hasta: t.hasta })
+      toast(r.ok ? { tipo: 'ok', texto: `${t.titulo}: marcado como completo` } : { tipo: 'error', texto: r.error ?? 'No se pudo marcar el turno' })
+    })
+  }
+  const reabrir = (t: LlenarAforo['turnos'][number]) => start(async () => {
+    const r = await reabrirAforo(t.marcaId!)
+    toast(r.ok ? { tipo: 'info', texto: `${t.titulo}: reabierto` } : { tipo: 'error', texto: r.error ?? 'No se pudo reabrir el turno' })
+  })
+  return (
+    <div data-llenar-aforo className="mt-3 flex flex-wrap items-center gap-2 border-t border-rs-border pt-3">
+      <span className="text-xs text-rs-muted">Si el local ya no recibe gente:</span>
+      {llenar.turnos.map((t) => t.marcaId
+        ? (
+          <span key={t.titulo} className="inline-flex items-center gap-2 rounded-rs border border-rs-danger/40 bg-rs-danger/10 py-1 pl-3 pr-1 text-sm text-rs-danger">
+            <Lock size={13} aria-hidden /><span><b>{t.titulo}</b> completo</span>
+            <button type="button" disabled={pending} onClick={() => reabrir(t)} className="btn btn-sm">{pending ? <Spinner size={12} /> : <LockOpen size={13} aria-hidden />}Reabrir</button>
+          </span>
+        )
+        : <button key={t.titulo} type="button" disabled={pending} onClick={() => llenarTurno(t)} className="btn btn-sm" title={`Marcar ${t.titulo} como completo: el sitio y el bot dejan de aceptar reservas`}>{pending ? <Spinner size={13} /> : <Lock size={13} aria-hidden />}Llenar {t.titulo}</button>)}
+    </div>
+  )
+}
+
 export interface FilaAforo { etiqueta: string; detalle: string; turno: string; usado: number; /** De `usado`, lo que ya está confirmado (el resto está por confirmar). */ confirmado?: number; maximo: number }
 
 const CLAVE_AFORO_CONTRAIDO = 'rs:aforo-dia-contraido'
@@ -21,7 +57,7 @@ const CLAVE_AFORO_CONTRAIDO = 'rs:aforo-dia-contraido'
 const FILAS_PARA_ARRANCAR_CONTRAIDO = 14
 
 /** Reglas de aforo del día con su ocupación, agrupadas por turno (franja horaria) y separadas por ubicación dentro de cada turno. La barra cambia de color al acercarse al tope. Se puede contraer: cerrado muestra un resumen. */
-export function AforoLista({ filas, alerta = 90, totales = {} }: { filas: FilaAforo[]; alerta?: number; /** Personas del día por título de turno (todas las ubicaciones juntas). */ totales?: Record<string, { total: number; confirmadas: number }> }) {
+export function AforoLista({ filas, alerta = 90, totales = {}, llenar }: { filas: FilaAforo[]; alerta?: number; /** Personas del día por título de turno (todas las ubicaciones juntas). */ totales?: Record<string, { total: number; confirmadas: number }>; /** Botones para llenar el aforo a mano (solo en negocios que tienen la función). */ llenar?: LlenarAforo }) {
   // las filas llegan ordenadas por turno: se juntan las consecutivas del mismo turno
   const turnos: { turno: string; filas: FilaAforo[] }[] = []
   for (const f of filas) {
@@ -44,6 +80,7 @@ export function AforoLista({ filas, alerta = 90, totales = {} }: { filas: FilaAf
           <span className="sr-only">{abierto ? 'Contraer' : 'Expandir'}</span>
         </span>
       </button>
+      {llenar && llenar.turnos.length > 0 && <LlenarAforoBotones llenar={llenar} />}
       <div id="aforo-dia-detalle" hidden={!abierto} className="mt-4 space-y-6">
         {hayPorConfirmar && (
           <div data-leyenda-aforo className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-rs-muted">
