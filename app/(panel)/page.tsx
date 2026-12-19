@@ -130,6 +130,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
+      {reservasDia.length > 0 && (
+        <Suspense><FiltrosInicio conteos={conteosEstado} tipos={tiposDelDia} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicacionesDelDia} turnos={turnosDelDia} rrpps={op.rrpp ? { lista: op.rrpp, anteriores: rrppAnteriores } : null} total={reservasDia.length} visibles={reservasVista.length} /></Suspense>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Tile i={0} valor={activas.length} etiqueta="Reservas hoy" color="text-rs-text" sub={`${delta(activas.length - ayer)} vs ayer`} subColor={activas.length - ayer >= 0 ? 'text-rs-ok' : 'text-rs-danger'} />
         <Tile i={1} valor={personasDia} etiqueta="Personas hoy" color="text-rs-lime" sub={`${personasSemana} esta semana`} />
@@ -147,11 +151,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             {ctx.puedeEscribir && <NuevaReservaBtn fechaDefault={dia} op={op} />}
           </div>
         </div>
-        {reservasDia.length > 0 && (
-          <div className="mb-3">
-            <Suspense><FiltrosInicio conteos={conteosEstado} tipos={tiposDelDia} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicacionesDelDia} turnos={turnosDelDia} rrpps={op.rrpp ? { lista: op.rrpp, anteriores: rrppAnteriores } : null} total={reservasDia.length} visibles={reservasVista.length} /></Suspense>
-          </div>
-        )}
         <ReservasTabla reservas={reservasVista} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={await usaAsistencia(ctx)} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} mesas={await mesasPorReserva(ctx, reservasVista.map((r) => r.id))} vacio={filtrando && reservasDia.length > 0 ? 'Ninguna reserva del día coincide con la búsqueda o los filtros' : dia === hoy ? 'No hay reservas para hoy' : 'No hay reservas para este día'} />
       </section>
 
