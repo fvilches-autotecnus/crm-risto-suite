@@ -52,6 +52,7 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
   else if (rango === 'manana') q = q.eq('fecha', sumarDias(hoy, 1))
   else if (rango === '7d') q = q.gte('fecha', hoy).lte('fecha', sumarDias(hoy, 6))
   else if (rango === 'futuras') q = q.gte('fecha', hoy)
+  else if (rango === 'dia') q = q.eq('fecha', /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? '') ? sp.desde! : hoy)   // un día puntual, elegido en el calendario
   else if (rango === 'rango') {
     if (sp.desde) q = q.gte('fecha', sp.desde)
     if (sp.hasta) q = q.lte('fecha', sp.hasta)
@@ -120,7 +121,7 @@ export default async function ReservasPage({ searchParams }: { searchParams: Pro
         {ctx.puedeEscribir && <NuevaReservaBtn fechaDefault={hoy} op={op} />}
       </div>
       <SolicitudesWeb porTurno={op.porTurno} solicitudes={solicitudes} puedeEscribir={ctx.puedeEscribir} etiquetasTipo={op.tiposEtiquetas} sedes={op.nombresSede} />
-      <Suspense><FiltrosReservas conteos={conteos} tipos={op.tipos} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicaciones} total={filtradas.length} turnos={turnos} personas={personas} sinSumar={filtradas.length - queSuman.length} porTurno={!!op.porTurno} rrpps={op.rrpp ? { lista: op.rrpp, anteriores: rrppAnteriores } : null} /></Suspense>
+      <Suspense><FiltrosReservas conteos={conteos} tipos={op.tipos} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicaciones} total={filtradas.length} turnos={turnos} personas={personas} sinSumar={filtradas.length - queSuman.length} porTurno={!!op.porTurno} hoy={hoy} rrpps={op.rrpp ? { lista: op.rrpp, anteriores: rrppAnteriores } : null} /></Suspense>
       <ReservasTabla reservas={mostradas} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={asistencia} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} mesas={await mesasPorReserva(ctx, mostradas.map((r) => r.id))} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} orden={{ ruta: '/reservas', params: sp, actual: orden }} />
       <Paginacion ruta="/reservas" params={sp} {...pg} />
     </div>

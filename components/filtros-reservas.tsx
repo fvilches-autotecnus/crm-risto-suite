@@ -34,11 +34,12 @@ const RANGOS = [
   { value: '7d', label: 'Próximos 7 días' },
   { value: 'futuras', label: 'Futuras' },
   { value: 'todas', label: 'Todas' },
+  { value: 'dia', label: 'Un día…' },
   { value: 'rango', label: 'Rango…' },
 ]
 
 // Los filtros viven en la URL (?q=&rango=&desde=&hasta=&estado=&tipo=&turno=&ubic=&orden=): la página es un Server Component.
-export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar, porTurno = false, rrpps = null }: { conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number; porTurno?: boolean; rrpps?: { lista: string[]; anteriores: string[] } | null }) {
+export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ubicaciones, total, turnos, personas, sinSumar, hoy, porTurno = false, rrpps = null }: { hoy: string; conteos: Record<string, number>; tipos: string[]; etiquetasTipo?: Record<string, string>; ubicaciones: string[]; total: number; turnos: string[]; personas: number; sinSumar: number; porTurno?: boolean; rrpps?: { lista: string[]; anteriores: string[] } | null }) {
   const router = useRouter()
   const sp = useSearchParams()
   const [q, setQ] = useState(sp.get('q') ?? '')
@@ -109,7 +110,12 @@ export default function FiltrosReservas({ conteos, tipos, etiquetasTipo = {}, ub
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="label mb-0 mr-1 w-14 shrink-0">Fecha</span>
-        {RANGOS.map((r) => <button key={r.value} onClick={() => set({ rango: r.value === 'hoy' ? '' : r.value, desde: '', hasta: '' })} className={chip(rango === r.value)}>{r.label}</button>)}
+        {RANGOS.map((r) => <button key={r.value} onClick={() => set({ rango: r.value === 'hoy' ? '' : r.value, desde: r.value === 'dia' ? hoy : '', hasta: '' })} className={chip(rango === r.value)}>{r.label}</button>)}
+        {rango === 'dia' && (
+          <span className="flex animate-fade-in items-center gap-2">
+            <FechaInput key={'u' + (sp.get('desde') ?? '')} value={sp.get('desde') || hoy} onChange={(v) => v && set({ desde: v })} className="w-36" />
+          </span>
+        )}
         {rango === 'rango' && (
           <span className="flex animate-fade-in flex-wrap items-center gap-2">
             <FechaInput key={'d' + (sp.get('desde') ?? '')} value={sp.get('desde') ?? ''} onChange={(v) => set({ desde: v })} className="w-36" />

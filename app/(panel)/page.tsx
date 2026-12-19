@@ -1,8 +1,12 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { cookies } from 'next/headers'
+import FiltrosInicio from '@/components/filtros-inicio'
+import SelectorDia from '@/components/selector-dia'
+import { aplicarFiltroDia, hayFiltroDia, leerFiltroDia } from '@/lib/filtro-reservas-dia'
 import { COLUMNAS_COOKIE, leerColumnas } from '@/lib/columnas-reservas'
 import InicioModulos from '@/components/inicio-modulos'
-import { CalendarCheck2, ChevronLeft, ChevronRight, Printer } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Printer } from 'lucide-react'
 import { AforoLista, Tile } from '@/components/dashboard-ui'
 import { NuevaReservaBtn, ReservasTabla } from '@/components/reservas-ui'
 import { cargarReglas, etiquetaRegla, personasPorTurno, turnoRegla, usoPorRegla } from '@/lib/aforo'
@@ -24,7 +28,7 @@ function saludo(zona: string): string {
   return h < 6 ? 'Buenas noches' : h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ fecha?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ fecha?: string; q?: string; estado?: string; tipo?: string; turno?: string; ubic?: string; rrpp?: string }> }) {
   const ctx = await getContexto()
   if (!ctx.modulosActivos.reservas) return <InicioModulos nombre={ctx.nombreUsuario.split(' ')[0]} negocio={ctx.negocio.nombre} activos={ctx.modulosActivos} zona={ctx.negocio.zona_horaria} />
   const { supabase, negocio, sede } = ctx
@@ -99,6 +103,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   const primerNombre = ctx.nombreUsuario.split(' ')[0]
 
+  // Búsqueda y filtros de la lista del día (solo recortan la tabla; los totales, el aforo y las alertas siguen siendo los del día completo)
+  const filtro = leerFiltroDia(sp)
+  const filtrando = hayFiltroDia(filtro)
+  const reservasVista = filtrando ? aplicarFiltroDia(reservasDia, filtro) : reservasDia
+  const conteosEstado: Record<string, number> = {}
+  for (const r of reservasDia) conteosEstado[r.estado] = (conteosEstado[r.estado] ?? 0) + 1
+  const turnosDelDia = [...new Set(reservasDia.map((r) => r.turno).filter(Boolean) as string[])]
+  const tiposDelDia = [...new Set([...op.tipos, ...reservasDia.map((r) => r.tipo_reserva).filter(Boolean) as string[]])]
+  const ubicacionesDelDia = [...new Set([...op.ubicaciones.map((u) => u.nombre), ...reservasDia.map((r) => r.ubicacion).filter(Boolean) as string[]])].sort()
+  const rrppAnteriores = op.rrpp ? (((await supabase.rpc('rrpp_usados', { p_negocio: negocio.id })).data ?? []) as string[]).filter((x) => !op.rrpp!.includes(x)) : []
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -109,7 +124,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="flex flex-wrap items-center gap-2">
           {dia !== hoy && <Link href="/" className="btn btn-sm">Ir a hoy</Link>}
           <Link href={`/?fecha=${sumarDias(dia, -1)}`} className="btn h-9 w-9 px-0" aria-label="Día anterior"><ChevronLeft size={16} /></Link>
-          <span className="inline-flex h-9 items-center gap-2 rounded-rs border border-rs-control px-4 text-sm font-semibold"><CalendarCheck2 size={15} className="text-rs-lime" />{fechaLarga(dia)}</span>
+          <SelectorDia dia={dia} texto={fechaLarga(dia)} />
           <Link href={`/?fecha=${sumarDias(dia, 1)}`} className="btn h-9 w-9 px-0" aria-label="Día siguiente"><ChevronRight size={16} /></Link>
           <a href={`/imprimir/reservas?fecha=${dia}&auto=1`} target="_blank" rel="noopener noreferrer" className="btn btn-sm" title="Hoja con las reservas de este día para imprimir o guardar como PDF"><Printer size={14} />Imprimir / PDF</a>
         </div>
@@ -132,7 +147,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             {ctx.puedeEscribir && <NuevaReservaBtn fechaDefault={dia} op={op} />}
           </div>
         </div>
-        <ReservasTabla reservas={reservasDia} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={await usaAsistencia(ctx)} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} mesas={await mesasPorReserva(ctx, reservasDia.map((r) => r.id))} vacio={dia === hoy ? 'No hay reservas para hoy' : 'No hay reservas para este día'} />
+        {reservasDia.length > 0 && (
+          <div className="mb-3">
+            <Suspense><FiltrosInicio conteos={conteosEstado} tipos={tiposDelDia} etiquetasTipo={op.tiposEtiquetas} ubicaciones={ubicacionesDelDia} turnos={turnosDelDia} rrpps={op.rrpp ? { lista: op.rrpp, anteriores: rrppAnteriores } : null} total={reservasDia.length} visibles={reservasVista.length} /></Suspense>
+          </div>
+        )}
+        <ReservasTabla reservas={reservasVista} puedeEscribir={ctx.puedeEscribir} op={op} asistencia={await usaAsistencia(ctx)} registro={ctx.modulosActivos.asistencia ? { conMesa: !ctx.modulosActivos.mesas } : undefined} columnas={leerColumnas((await cookies()).get(COLUMNAS_COOKIE)?.value)} mesas={await mesasPorReserva(ctx, reservasVista.map((r) => r.id))} vacio={filtrando && reservasDia.length > 0 ? 'Ninguna reserva del día coincide con la búsqueda o los filtros' : dia === hoy ? 'No hay reservas para hoy' : 'No hay reservas para este día'} />
       </section>
 
       <section>

@@ -35,9 +35,11 @@ function mascaraFecha(raw: string): string {
 // ---------------------------------------------------------------------------
 // Fecha
 // ---------------------------------------------------------------------------
-export function FechaInput({ name, id, value, defaultValue = '', onChange, required, min, max, deshabilitado, placeholder = 'dd-mm-aaaa', className = '' }: {
+export function FechaInput({ name, id, value, defaultValue = '', onChange, required, min, max, deshabilitado, placeholder = 'dd-mm-aaaa', className = '', etiqueta, claseBoton = 'btn' }: {
   name?: string; id?: string; value?: string; defaultValue?: string; onChange?: (iso: string) => void
   required?: boolean; min?: string; max?: string; deshabilitado?: (iso: string) => boolean; placeholder?: string; className?: string
+  /** Con `etiqueta` no hay campo de texto: se muestra un botón con ese contenido que abre el mismo calendario (por ejemplo, la fecha del inicio). */
+  etiqueta?: React.ReactNode; claseBoton?: string
 }) {
   const auto = useId()
   const controlado = value !== undefined
@@ -47,6 +49,7 @@ export function FechaInput({ name, id, value, defaultValue = '', onChange, requi
   const [abierto, setAbierto] = useState(false)
   const caja = useRef<HTMLDivElement>(null)
   const campo = useRef<HTMLInputElement>(null)
+  const anclaBoton = useRef<HTMLButtonElement>(null)   // el botón, cuando se usa `etiqueta`
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
   // si el valor cambia desde afuera (controlado), el texto lo sigue
@@ -64,13 +67,13 @@ export function FechaInput({ name, id, value, defaultValue = '', onChange, requi
   useEffect(() => {
     if (!abierto) return
     const colocar = () => {
-      const r = campo.current?.getBoundingClientRect(); if (!r) return
+      const r = (campo.current ?? anclaBoton.current)?.getBoundingClientRect(); if (!r) return
       const alto = 330, ancho = 280
       const abajo = r.bottom + 6 + alto <= window.innerHeight
       setPos({ top: abajo ? r.bottom + 6 : Math.max(8, r.top - alto - 6), left: Math.min(Math.max(8, r.left), window.innerWidth - ancho - 8) })
     }
     colocar()
-    const cerrar = (e: MouseEvent) => { const t = e.target as Node; if (!caja.current?.contains(t) && !campo.current?.contains(t)) setAbierto(false) }
+    const cerrar = (e: MouseEvent) => { const t = e.target as Node; if (!caja.current?.contains(t) && !campo.current?.contains(t) && !anclaBoton.current?.contains(t)) setAbierto(false) }
     const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setAbierto(false) } }
     document.addEventListener('mousedown', cerrar); window.addEventListener('keydown', tecla, true); window.addEventListener('resize', colocar); window.addEventListener('scroll', colocar, true)
     return () => { document.removeEventListener('mousedown', cerrar); window.removeEventListener('keydown', tecla, true); window.removeEventListener('resize', colocar); window.removeEventListener('scroll', colocar, true) }
@@ -89,6 +92,9 @@ export function FechaInput({ name, id, value, defaultValue = '', onChange, requi
   return (
     <div className={'relative ' + className}>
       {name && <input ref={oculto} type="hidden" name={name} value={iso} />}
+      {etiqueta ? (
+        <button ref={anclaBoton} id={id ?? auto} type="button" aria-haspopup="dialog" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)} className={claseBoton}>{etiqueta}</button>
+      ) : (
       <div className="relative">
         <input
           ref={campo}
@@ -112,6 +118,7 @@ export function FechaInput({ name, id, value, defaultValue = '', onChange, requi
         />
         <button type="button" tabIndex={-1} aria-label="Abrir calendario" onClick={() => { setAbierto((a) => !a); campo.current?.focus() }} className="absolute right-2 top-1/2 -translate-y-1/2 text-rs-muted transition hover:text-rs-lime"><CalendarDays size={16} /></button>
       </div>
+      )}
       {abierto && pos && createPortal(
         <div ref={caja} role="dialog" aria-label="Calendario" className="fixed z-[80] w-[280px] animate-scale-in rounded-rs-lg border border-rs-control bg-rs-header p-3 shadow-2xl shadow-black/70" style={{ top: pos.top, left: pos.left }}>
           <div className="mb-2 flex items-center justify-between">

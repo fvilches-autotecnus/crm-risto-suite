@@ -146,6 +146,9 @@ export default function ReservarPublico({ sinTurno = {}, menus = [], sinWhatsapp
   const promoElegida = promos.find((p) => p.id === opcion) ?? null
   const textoPromo = (p: PromoWeb) => (p.precio === null ? null : `${textoPrecioPromo({ precio: p.precio, modo_precio: p.modo })}${p.modo === 'persona' ? ` · $ ${(totalPromo({ precio: p.precio, modo_precio: p.modo }, personas) ?? 0).toLocaleString('es-AR')} para ${personas}` : ''}`)
   useEffect(() => { setOpcion('') }, [tipo])
+  // si el tipo tiene una sola promo, queda elegida sola; con dos o más, la persona elige
+  const unicaPromo = promos.length === 1 ? promos[0].id : ''
+  useEffect(() => { if (unicaPromo) setOpcion(unicaPromo) }, [tipo, unicaPromo])
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     setCampana(limpiarCampana(q.get('c')))
