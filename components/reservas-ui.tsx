@@ -203,6 +203,8 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
   const tiposForm = [...new Set([...(op.tiposActivos.length ? op.tiposActivos : TIPOS_RESERVA.map((t) => t.value as string)), ...(reserva?.tipo_reserva ? [reserva.tipo_reserva] : [])])]
   const ubicacionesSede = [...new Set(op.ubicaciones.filter((u) => !u.sucursal_id || u.sucursal_id === sedeElegida).map((u) => u.nombre))]
   useEffect(() => { if (ubic && !ubicacionesSede.includes(ubic)) setUbic('') }, [sedeElegida]) // eslint-disable-line react-hooks/exhaustive-deps
+  // en una reserva nueva la ubicación es obligatoria (si el negocio usa ubicaciones); al editar una que ya la tenía, no se puede dejar sin definir
+  const ubicObligatoria = ubicacionesSede.length > 0 && (!reserva || !!reserva.ubicacion)
 
   // cada cambio de datos relevantes: se consulta el aforo para avisar en el formulario (con pausa para no consultar en cada tecla); nunca impide guardar
   useEffect(() => {
@@ -263,9 +265,9 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       )}
       {ubicacionesSede.length > 0 && (
         <div className="sm:col-span-2">
-          <label className="label" htmlFor="ubicacion">Ubicación</label>
-          <select id="ubicacion" name="ubicacion" value={ubic} onChange={(e) => setUbic(e.target.value)} className="input w-full">
-            <option value="">Sin definir</option>
+          <label className="label" htmlFor="ubicacion">Ubicación{ubicObligatoria ? ' *' : ''}</label>
+          <select id="ubicacion" name="ubicacion" value={ubic} onChange={(e) => setUbic(e.target.value)} className="input w-full" required={ubicObligatoria}>
+            <option value="" disabled={ubicObligatoria}>{ubicObligatoria ? 'Elegí…' : 'Sin definir'}</option>
             {ubicacionesSede.map((u) => <option key={u} value={u}>{u}</option>)}
           </select>
         </div>

@@ -288,6 +288,13 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
   if (!!diaCump !== !!mesCump) return fail('Falta el día o el mes del cumpleaños')
   if (ctx.sedes.length > 0 && !sucursalId) return fail('Elegí la sede de la reserva')
   if (sucursalId && !ctx.sedes.some((x) => x.id === sucursalId)) return fail('La sede no es válida o no tenés acceso a ella')
+  // si el negocio (o la sede) usa ubicaciones, la reserva nueva tiene que llevar una; al editar una que ya la tenía, tampoco se puede borrar
+  if (!ubicacion) {
+    const { data: ubis } = await ctx.supabase.from('ubicaciones').select('sucursal_id').eq('negocio_id', ctx.negocio.id).eq('activo', true)
+    const hay = (ubis ?? []).some((u) => !u.sucursal_id || u.sucursal_id === sucursalId)
+    const teniaUbicacion = id ? !!(await ctx.supabase.from('reservas').select('ubicacion').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()).data?.ubicacion : false
+    if (hay && (!id || teniaUbicacion)) return fail('Elegí la ubicación de la reserva')
+  }
 
   const fila = {
     cliente_nombre: nombre,
