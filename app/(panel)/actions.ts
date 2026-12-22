@@ -5,7 +5,9 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { haySoloNumeros, leerSoloNumeros, sinApagado } from '@/lib/solo-numeros'
-import { borrarComprobante, revisarComprobante, subirComprobante } from '@/lib/comprobantes'
+import { borrarComprobante, revisarComprobantes, subirComprobante } from '@/lib/comprobantes'
+import { cargarPorTurno } from '@/lib/turnos-servidor'
+import { MAX_COMPROBANTES } from '@/lib/comprobantes-limites'
 import { getContexto, NEGOCIO_COOKIE, SEDE_COOKIE } from '@/lib/context'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { avisarCambioDeEstado, enviarPrueba } from '@/lib/notify'
@@ -288,12 +290,10 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
   if (!!diaCump !== !!mesCump) return fail('Falta el día o el mes del cumpleaños')
   if (ctx.sedes.length > 0 && !sucursalId) return fail('Elegí la sede de la reserva')
   if (sucursalId && !ctx.sedes.some((x) => x.id === sucursalId)) return fail('La sede no es válida o no tenés acceso a ella')
-  // si el negocio (o la sede) usa ubicaciones, la reserva nueva tiene que llevar una; al editar una que ya la tenía, tampoco se puede borrar
-  if (!ubicacion) {
-    const { data: ubis } = await ctx.supabase.from('ubicaciones').select('sucursal_id').eq('negocio_id', ctx.negocio.id).eq('activo', true)
-    const hay = (ubis ?? []).some((u) => !u.sucursal_id || u.sucursal_id === sucursalId)
-    const teniaUbicacion = id ? !!(await ctx.supabase.from('reservas').select('ubicacion').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()).data?.ubicacion : false
-    if (hay && (!id || teniaUbicacion)) return fail('Elegí la ubicación de la reserva')
+  // negocios que trabajan por turnos: la reserva nueva tiene que llevar turno; al editar una que ya lo tenía, tampoco se puede quitar
+  if (!hora && (await cargarPorTurno(ctx.supabase, ctx.negocio.id))) {
+    const teniaHora = id ? !!(await ctx.supabase.from('reservas').select('hora').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()).data?.hora : false
+    if (!id || teniaHora) return fail('Elegí el turno de la reserva')
   }
 
   const fila = {
@@ -333,10 +333,16 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
     }
     fila.monto_sena = monto ? Math.round(monto * 100) / 100 : null
   }
-  const adjunto = fd.get('comprobante')
-  const comprobante = adjunto instanceof File && adjunto.size > 0 ? adjunto : null
-  const errorAdjunto = comprobante ? revisarComprobante(comprobante) : null
-  if (errorAdjunto) return fail(errorAdjunto)
+  // comprobantes: hasta 10 por reserva. `comprobante` trae los archivos nuevos y `quitar_comprobantes` las rutas (de las que ya tiene) que se sacan
+  const nuevos = fd.getAll('comprobante').filter((a): a is File => a instanceof File && a.size > 0)
+  let quitarRutas: string[] = []
+  try { const a = JSON.parse(text(fd, 'quitar_comprobantes') || '[]'); if (Array.isArray(a)) quitarRutas = a.map(String) } catch { /* nada que quitar */ }
+  if (nuevos.length) {
+    const { data: ya } = id ? await ctx.supabase.from('reservas').select('comprobantes').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle() : { data: null }
+    const quedan = ((ya?.comprobantes as string[] | null) ?? []).filter((p) => !quitarRutas.includes(p)).length
+    const errorAdjunto = revisarComprobantes(nuevos, quedan)
+    if (errorAdjunto) return fail(errorAdjunto)
+  }
 
   // Aforo: una reserva cargada a mano en el panel se guarda siempre, aunque el aforo esté completo. El formulario avisa en vivo (consultarAforo)
   // pero no frena: el tope solo corta las reservas que hace el cliente (sitio web y bot).
@@ -371,19 +377,22 @@ export async function guardarReserva(_prev: ActionResult | null, fd: FormData): 
   }
 
   // comprobante: recién ahora que la reserva existe. Si falla, la reserva queda guardada igual y se avisa.
-  if (reservaId && (comprobante || fd.get('quitar_comprobante') === '1')) {
-    const { data: antes } = await supabase.from('reservas').select('comprobante_path').eq('id', reservaId).eq('negocio_id', negocio.id).maybeSingle()
-    const nuevo = comprobante ? await subirComprobante(negocio.id, reservaId, comprobante) : null
-    let guardado = !comprobante || !!nuevo
+  if (reservaId && (nuevos.length || quitarRutas.length)) {
+    const { data: antes } = await supabase.from('reservas').select('comprobantes').eq('id', reservaId).eq('negocio_id', negocio.id).maybeSingle()
+    const actuales = (antes?.comprobantes as string[] | null) ?? []
+    const sacar = actuales.filter((p) => quitarRutas.includes(p))   // solo se quitan archivos que la reserva realmente tiene
+    const subidos: string[] = []
+    for (const f of nuevos) { const p = await subirComprobante(negocio.id, reservaId, f); if (p) subidos.push(p) }
+    const lista = [...actuales.filter((p) => !sacar.includes(p)), ...subidos]
+    let guardado = lista.length <= MAX_COMPROBANTES
     if (guardado) {
-      const { error } = await supabase.from('reservas').update({ comprobante_path: nuevo }).eq('id', reservaId).eq('negocio_id', negocio.id)
+      const { error } = await supabase.from('reservas').update({ comprobantes: lista, comprobante_path: lista[0] ?? null }).eq('id', reservaId).eq('negocio_id', negocio.id)
       guardado = !error
     }
-    if (guardado) await borrarComprobante(antes?.comprobante_path as string | null, negocio.id)
-    else {
-      await borrarComprobante(nuevo, negocio.id)
-      nota = [nota, 'La reserva se guardó, pero no se pudo guardar el comprobante. Abrila y subilo de nuevo.'].filter(Boolean).join(' ')
-    }
+    if (guardado) for (const p of sacar) await borrarComprobante(p, negocio.id)
+    else for (const p of subidos) await borrarComprobante(p, negocio.id)
+    if (!guardado) nota = [nota, 'La reserva se guardó, pero no se pudieron guardar los comprobantes. Abrila y subilos de nuevo.'].filter(Boolean).join(' ')
+    else if (subidos.length < nuevos.length) nota = [nota, `La reserva se guardó, pero ${nuevos.length - subidos.length === 1 ? 'un comprobante no se pudo subir' : 'algunos comprobantes no se pudieron subir'}. Abrila y subilos de nuevo.`].filter(Boolean).join(' ')
   }
 
   revalidatePath('/', 'layout')

@@ -6,7 +6,7 @@ import { marcarLlego } from '@/app/(panel)/fidelidad-actions'
 import { guardarAsistencia } from '@/app/(panel)/asistencia-actions'
 import DialogoAsistencia from '@/components/asistencia-dialogo'
 import { cambiarEstadoReserva, consultarAforo, eliminarReserva, guardarReserva, mesasDeReserva, resolverAvisoSena, restaurarEstadoReserva, restaurarReserva, type ActionResult } from '@/app/(panel)/actions'
-import { useToast } from '@/components/feedback'
+import { useConfirm, useToast } from '@/components/feedback'
 import { FechaInput, HoraInput, NombreApellidoInput, TelefonoInput } from '@/components/inputs'
 import { AvisoSenaPagada, MarcaSenaPagada } from '@/components/aviso-sena'
 import DialogoCambioEstado, { type DatosCambio } from '@/components/dialogo-estado'
@@ -25,6 +25,7 @@ import { COLUMNAS_COOKIE, COLUMNAS_DEFECTO, COLUMNAS_OPCIONALES, type ColumnaCla
 import { useFormatoHora, useZona } from '@/components/zona'
 import TelefonoWA from '@/components/telefono-wa'
 import { achicarImagen } from '@/lib/achicar-imagen'
+import { MAX_BYTES_GUARDADO, MAX_COMPROBANTES } from '@/lib/comprobantes-limites'
 
 const ESTADO_CLS: Record<string, string> = {
   nueva: 'bg-rs-lav/15 text-rs-lav',
@@ -94,31 +95,38 @@ function CantidadInput({ id, name, value, onChange }: { id: string; name: string
   )
 }
 
-/** Seña de la reserva (dato operativo: no cambia el estado ni avisa nada) y el archivo del comprobante. */
+/** Seña de la reserva (dato operativo: no cambia el estado ni avisa nada) y los archivos de los comprobantes (hasta 10). */
 function CampoSena({ reserva, onOcupado }: { reserva?: Reserva; onOcupado: (si: boolean) => void }) {
   const toast = useToast()
   const inicial = reserva?.monto_sena ? String(Number(reserva.monto_sena)) : ''
   const archivo = useRef<HTMLInputElement>(null)
-  const [elegido, setElegido] = useState('')
-  const [quitar, setQuitar] = useState(false)
-  const tiene = !!reserva?.comprobante_path && !quitar
+  const [nuevos, setNuevos] = useState<{ f: File; nombre: string }[]>([])   // archivos para subir al guardar (las fotos ya achicadas)
+  const [quitadas, setQuitadas] = useState<string[]>([])                   // rutas de los que la reserva ya tiene y se sacan al guardar
+  const existentes = (reserva?.comprobantes ?? []).map((ruta, n) => ({ ruta, n })).filter((c) => !quitadas.includes(c.ruta))
+  const total = existentes.length + nuevos.length
 
-  const limpiar = () => { if (archivo.current) archivo.current.value = ''; setElegido('') }
-  // las fotos se achican en el navegador y reemplazan a la original dentro del mismo campo, que es el que se envía
+  // el campo de archivo es el que se envía: se vuelve a armar con todos los nuevos cada vez que cambia la lista
+  const fijar = (lista: { f: File; nombre: string }[]) => {
+    setNuevos(lista)
+    if (archivo.current) { const dt = new DataTransfer(); lista.forEach((x) => dt.items.add(x.f)); archivo.current.files = dt.files }
+  }
   const elegir = async (input: HTMLInputElement) => {
-    const f = input.files?.[0]
-    if (!f) { setElegido(''); return }
+    const elegidos = [...(input.files ?? [])]
+    if (!elegidos.length) return
+    const lugar = Math.max(0, MAX_COMPROBANTES - total)
+    if (elegidos.length > lugar) toast({ tipo: 'error', texto: `Una reserva puede tener hasta ${MAX_COMPROBANTES} comprobantes${lugar ? `: se agregan solo ${lugar}` : ''}` })
     onOcupado(true)
     try {
-      if (f.type.startsWith('image/')) {
-        const chica = await achicarImagen(f, 1800)
-        const dt = new DataTransfer()
-        dt.items.add(new File([chica], 'comprobante.' + (chica.type.split('/')[1] ?? 'webp'), { type: chica.type }))
-        input.files = dt.files
+      const listos: { f: File; nombre: string }[] = []
+      for (const f of elegidos.slice(0, lugar)) {
+        // las fotos se achican en el navegador: así entran más archivos en un mismo guardado
+        const chica = f.type.startsWith('image/') ? new File([await achicarImagen(f, 1800)], 'comprobante.webp', { type: 'image/webp' }) : f
+        listos.push({ f: chica, nombre: f.name })
       }
-      if ((input.files?.[0]?.size ?? 0) > 3.5 * 1024 * 1024) { limpiar(); toast({ tipo: 'error', texto: 'El comprobante pesa más de 3,5 MB' }); return }
-      setElegido(f.name); setQuitar(false)
-    } catch { limpiar(); toast({ tipo: 'error', texto: 'No se pudo leer el archivo. Probá con una foto JPG o PNG, o un PDF.' }) }
+      const lista = [...nuevos, ...listos]
+      if (lista.reduce((suma, x) => suma + x.f.size, 0) > MAX_BYTES_GUARDADO) { fijar(nuevos); toast({ tipo: 'error', texto: 'Los archivos pesan más de 3,5 MB juntos. Guardá estos y subí el resto después.' }); return }
+      fijar(lista)
+    } catch { fijar(nuevos); toast({ tipo: 'error', texto: 'No se pudo leer el archivo. Probá con una foto JPG o PNG, o un PDF.' }) }
     finally { onOcupado(false) }
   }
 
@@ -130,25 +138,45 @@ function CampoSena({ reserva, onOcupado }: { reserva?: Reserva; onOcupado: (si: 
         <input id="monto_sena" name="monto_sena" type="number" inputMode="decimal" min={0} step="0.01" placeholder="Sin seña" defaultValue={inicial} className="input w-full" />
       </div>
       <div className="col-span-2 sm:col-span-4">
-        <span className="label">Comprobante de la seña</span>
-        <input type="hidden" name="quitar_comprobante" value={quitar ? '1' : ''} />
-        <input ref={archivo} type="file" name="comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" aria-label="Archivo del comprobante" onChange={(e) => void elegir(e.currentTarget)} />
+        <span className="label">Comprobantes de la seña{total ? ` (${total} de ${MAX_COMPROBANTES})` : ''}</span>
+        <input type="hidden" name="quitar_comprobantes" value={quitadas.length ? JSON.stringify(quitadas) : ''} />
+        <input ref={archivo} type="file" name="comprobante" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" aria-label="Archivos de los comprobantes" onChange={(e) => void elegir(e.currentTarget)} />
         <div className="flex min-h-10 flex-wrap items-center gap-2">
-          <button type="button" onClick={() => archivo.current?.click()} className="btn btn-sm"><Paperclip size={13} />{elegido || tiene ? 'Cambiar archivo' : 'Subir archivo'}</button>
-          {elegido ? <span className="min-w-0 max-w-full truncate text-xs text-rs-muted">{elegido}</span>
-            : tiene ? <a href={`/comprobante/${reserva!.id}`} target="_blank" rel="noreferrer" className="text-sm text-rs-lime underline-offset-2 hover:underline">Ver comprobante</a>
-            : <span className="text-xs text-rs-muted">Imagen o PDF{quitar ? ' · se quita al guardar' : ''}</span>}
-          {(elegido || tiene) && <button type="button" onClick={() => { if (elegido) limpiar(); else setQuitar(true) }} className="btn btn-sm btn-danger"><X size={13} />Quitar</button>}
+          {total < MAX_COMPROBANTES && <button type="button" onClick={() => archivo.current?.click()} className="btn btn-sm"><Paperclip size={13} />{total ? 'Agregar otro' : 'Subir archivo'}</button>}
+          {!total && <span className="text-xs text-rs-muted">Imagen o PDF · hasta {MAX_COMPROBANTES}{quitadas.length ? ' · se quitan al guardar' : ''}</span>}
         </div>
+        {total > 0 && (
+          <ul className="mt-1 flex flex-col gap-1">
+            {existentes.map((c) => (
+              <li key={c.ruta} className="flex items-center gap-2 text-sm">
+                <a href={`/comprobante/${reserva!.id}?n=${c.n}`} target="_blank" rel="noreferrer" className="text-rs-lime underline-offset-2 hover:underline">Ver comprobante {c.n + 1}</a>
+                <button type="button" onClick={() => setQuitadas((q) => [...q, c.ruta])} className="btn btn-sm btn-danger"><X size={13} />Quitar</button>
+              </li>
+            ))}
+            {nuevos.map((x, i) => (
+              <li key={i} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 max-w-full truncate text-xs text-rs-muted">{x.nombre} · se sube al guardar</span>
+                <button type="button" onClick={() => fijar(nuevos.filter((_, j) => j !== i))} className="btn btn-sm btn-danger"><X size={13} />Quitar</button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </>
   )
 }
 
-/** En la lista: enlace al comprobante, si la reserva tiene. */
-function VerComprobante({ r }: { r: Pick<Reserva, 'id' | 'comprobante_path'> }) {
-  if (!r.comprobante_path) return null
-  return <a href={`/comprobante/${r.id}`} target="_blank" rel="noreferrer" className="mt-1 flex items-center justify-end gap-1 text-xs text-rs-lime underline-offset-2 hover:underline md:justify-start"><Paperclip size={11} />Comprobante</a>
+/** En la lista: enlaces a los comprobantes, si la reserva tiene. */
+function VerComprobante({ r }: { r: Pick<Reserva, 'id' | 'comprobantes' | 'comprobante_path'> }) {
+  const n = r.comprobantes?.length ?? (r.comprobante_path ? 1 : 0)
+  if (!n) return null
+  return (
+    <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-xs md:justify-start">
+      {Array.from({ length: n }, (_, i) => (
+        <a key={i} href={`/comprobante/${r.id}?n=${i}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-rs-lime underline-offset-2 hover:underline"><Paperclip size={11} />{n > 1 ? `Comprobante ${i + 1}` : 'Comprobante'}</a>
+      ))}
+    </div>
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -203,8 +231,8 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
   const tiposForm = [...new Set([...(op.tiposActivos.length ? op.tiposActivos : TIPOS_RESERVA.map((t) => t.value as string)), ...(reserva?.tipo_reserva ? [reserva.tipo_reserva] : [])])]
   const ubicacionesSede = [...new Set(op.ubicaciones.filter((u) => !u.sucursal_id || u.sucursal_id === sedeElegida).map((u) => u.nombre))]
   useEffect(() => { if (ubic && !ubicacionesSede.includes(ubic)) setUbic('') }, [sedeElegida]) // eslint-disable-line react-hooks/exhaustive-deps
-  // en una reserva nueva la ubicación es obligatoria (si el negocio usa ubicaciones); al editar una que ya la tenía, no se puede dejar sin definir
-  const ubicObligatoria = ubicacionesSede.length > 0 && (!reserva || !!reserva.ubicacion)
+  // en los negocios que trabajan por turnos, el turno es obligatorio en una reserva nueva (y en una que ya lo tenía)
+  const turnoObligatorio = !!op.porTurno && (!reserva || !!reserva.hora)
 
   // cada cambio de datos relevantes: se consulta el aforo para avisar en el formulario (con pausa para no consultar en cada tecla); nunca impide guardar
   useEffect(() => {
@@ -237,10 +265,10 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       </div>
       {op.porTurno ? (
         <div className="sm:col-span-2">
-          <label className="label" htmlFor="turno">Turno</label>
+          <label className="label" htmlFor="turno">Turno{turnoObligatorio ? ' *' : ''}</label>
           <input type="hidden" name="hora" value={hora} />
-          <select id="turno" value={turno} onChange={(e) => setTurno(e.target.value)} className="input w-full">
-            <option value="">Sin definir</option>
+          <select id="turno" value={turno} onChange={(e) => setTurno(e.target.value)} className="input w-full" required={turnoObligatorio}>
+            <option value="" disabled={turnoObligatorio}>{turnoObligatorio ? 'Elegí…' : 'Sin definir'}</option>
             {op.porTurno.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}
           </select>
         </div>
@@ -265,9 +293,9 @@ function ReservaForm({ reserva, fechaDefault, onDone, op }: { reserva?: Reserva;
       )}
       {ubicacionesSede.length > 0 && (
         <div className="sm:col-span-2">
-          <label className="label" htmlFor="ubicacion">Ubicación{ubicObligatoria ? ' *' : ''}</label>
-          <select id="ubicacion" name="ubicacion" value={ubic} onChange={(e) => setUbic(e.target.value)} className="input w-full" required={ubicObligatoria}>
-            <option value="" disabled={ubicObligatoria}>{ubicObligatoria ? 'Elegí…' : 'Sin definir'}</option>
+          <label className="label" htmlFor="ubicacion">Ubicación</label>
+          <select id="ubicacion" name="ubicacion" value={ubic} onChange={(e) => setUbic(e.target.value)} className="input w-full">
+            <option value="">Sin definir</option>
             {ubicacionesSede.map((u) => <option key={u} value={u}>{u}</option>)}
           </select>
         </div>
@@ -378,6 +406,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
   const zona = useZona()
   const fh = useFormatoHora()
   const toast = useToast()
+  const confirmar = useConfirm()
   const [cols, setCols] = useState<ColumnaClave[]>(columnas)
   const ver = (c: ColumnaClave) => cols.includes(c)
   const [editando, setEditando] = useState<Reserva | null>(null)
@@ -417,9 +446,11 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
     else cambiarEstado(r, estado)
   }
 
-  const eliminar = (r: Reserva) =>
+  const eliminar = async (r: Reserva) => {
+    if (!(await confirmar({ titulo: `¿Eliminar la reserva #${numeroVisible(r)}?`, texto: `${r.cliente_nombre} · ${fechaCorta(r.fecha)} · ${r.cantidad_personas} ${r.cantidad_personas === 1 ? 'persona' : 'personas'}. Desaparece de la lista; si te arrepentís, podés tocar «Deshacer» apenas la eliminás.`, confirmar: 'Eliminar', peligro: true }))) return
     correr(r.id, () => eliminarReserva(r.id), () =>
       toast({ texto: `Reserva #${numeroVisible(r)} eliminada`, accion: { label: 'Deshacer', onClick: () => { void restaurarReserva(r.id) } } }))
+  }
 
   const llego = (r: Reserva) => correr(r.id, () => marcarLlego(r.id, !r.asistio_en), () => toast({ texto: r.asistio_en ? `Reserva #${numeroVisible(r)}: se quitó “Llegó”` : `Reserva #${numeroVisible(r)}: llegó` }))
 

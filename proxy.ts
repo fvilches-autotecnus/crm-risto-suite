@@ -58,6 +58,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Sin pasar por el login: archivos estáticos, la app instalable (manifest, service worker, íconos: el navegador los pide sin sesión)
-  // y /api/push/evento (lo llama la base; se autentica con un secreto propio).
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|logo.jpeg|marcas/|manifest.webmanifest|sw.js|icons/|api/push/evento).*)'],
+  // y /api/push/evento y /api/comprobantes/limpiar (los llama la base; se autentican con un secreto propio).
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|logo.jpeg|marcas/|manifest.webmanifest|sw.js|icons/|api/push/evento|api/comprobantes/limpiar).*)'],
 }
