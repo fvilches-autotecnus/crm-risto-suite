@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { CalendarPlus, Check, Columns3, MapPin, MessageSquareText, Minus, Paperclip, Pencil, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
+import { CalendarPlus, Check, Columns3, Copy, Download, ImageIcon, MapPin, MessageSquareText, Minus, Paperclip, Pencil, Plus, Trash2, Users, UserX, X, UserCheck } from 'lucide-react'
 import { marcarLlego } from '@/app/(panel)/fidelidad-actions'
 import { guardarAsistencia } from '@/app/(panel)/asistencia-actions'
 import DialogoAsistencia from '@/components/asistencia-dialogo'
@@ -175,6 +175,38 @@ function VerComprobante({ r }: { r: Pick<Reserva, 'id' | 'comprobantes' | 'compr
       {Array.from({ length: n }, (_, i) => (
         <a key={i} href={`/comprobante/${r.id}?n=${i}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-rs-lime underline-offset-2 hover:underline"><Paperclip size={11} />{n > 1 ? `Comprobante ${i + 1}` : 'Comprobante'}</a>
       ))}
+    </div>
+  )
+}
+
+/** Vista previa del comprobante de «reserva confirmada» (imagen con la marca del negocio) para copiarla o descargarla y mandársela al cliente. */
+function VistaComprobante({ r }: { r: Reserva }) {
+  const toast = useToast()
+  const [estado, setEstado] = useState<'cargando' | 'lista' | 'error'>('cargando')
+  const [copiando, setCopiando] = useState(false)
+  const url = `/reserva-imagen/${r.id}`
+  const copiar = async () => {
+    setCopiando(true)
+    try {
+      if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) throw new Error('sin soporte')
+      // Safari pide que el portapapeles reciba la promesa; los demás aceptan igual la imagen ya lista
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': fetch(url, { cache: 'no-store' }).then((x) => { if (!x.ok) throw new Error('fallo'); return x.blob() }) })])
+      toast({ texto: 'Imagen copiada: pegala en el chat del cliente' })
+    } catch { toast({ tipo: 'error', texto: 'No se pudo copiar la imagen desde este navegador. Usá «Descargar».' }) }
+    finally { setCopiando(false) }
+  }
+  return (
+    <div className="space-y-3">
+      <div className="flex min-h-64 items-center justify-center rounded-lg border border-rs-border bg-rs-raised/40 p-2">
+        {estado === 'cargando' && <Spinner />}
+        {estado === 'error' && <p className="p-6 text-center text-sm text-rs-danger">No se pudo generar el comprobante. Revisá que la reserva siga confirmada.</p>}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={`Comprobante de la reserva #${numeroVisible(r)}`} onLoad={() => setEstado('lista')} onError={() => setEstado('error')} className={'max-h-[65vh] w-auto max-w-full rounded-md ' + (estado === 'lista' ? '' : 'hidden')} />
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => void copiar()} disabled={estado !== 'lista' || copiando} className="btn"><Copy size={14} />Copiar imagen</button>
+        <a href={`${url}?descargar=1`} download aria-disabled={estado !== 'lista'} className={'btn btn-primary ' + (estado !== 'lista' ? 'pointer-events-none opacity-50' : '')}><Download size={14} />Descargar</a>
+      </div>
     </div>
   )
 }
@@ -410,6 +442,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
   const [cols, setCols] = useState<ColumnaClave[]>(columnas)
   const ver = (c: ColumnaClave) => cols.includes(c)
   const [editando, setEditando] = useState<Reserva | null>(null)
+  const [comprobanteDe, setComprobanteDe] = useState<Reserva | null>(null)   // vista previa del comprobante de reserva confirmada
   const [cambio, setCambio] = useState<{ r: Reserva; estado: EstadoReserva } | null>(null)
   const [anotando, setAnotando] = useState<Reserva | null>(null)
   const [pending, start] = useTransition()
@@ -470,6 +503,7 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
       {r.estado !== 'confirmada' && <button disabled={pending} onClick={() => pedirCambio(r, 'confirmada')} title="Confirmar" aria-label="Confirmar" className="btn btn-sm text-rs-ok hover:bg-rs-ok/10"><Check size={14} /></button>}
       {r.estado !== 'cancelada' && <button disabled={pending} onClick={() => pedirCambio(r, 'cancelada')} title="Cancelar" aria-label="Cancelar" className="btn btn-sm btn-danger"><X size={14} /></button>}
       <MenuEstado actual={r.estado} deshabilitado={pending} onElegir={(e) => pedirCambio(r, e)} />
+      {r.es_manual && r.estado === 'confirmada' && <button onClick={() => setComprobanteDe(r)} title="Comprobante de reserva confirmada (imagen)" aria-label="Comprobante de reserva confirmada" className="btn btn-sm"><ImageIcon size={14} /></button>}
       <button onClick={() => setEditando(r)} title="Editar" aria-label="Editar" className="btn btn-sm"><Pencil size={14} /></button>
       <button disabled={pending} onClick={() => eliminar(r)} title="Eliminar" aria-label="Eliminar" className="btn btn-sm btn-danger"><Trash2 size={14} /></button>
     </div>
@@ -556,6 +590,11 @@ export function ReservasTabla({ reservas, puedeEscribir, vacio = 'No se encontra
         ))}
       </ul>
 
+      {comprobanteDe && (
+        <Modal titulo={`Comprobante · reserva #${numeroVisible(comprobanteDe)}`} onClose={() => setComprobanteDe(null)} ancho="max-w-xl">
+          <VistaComprobante r={comprobanteDe} />
+        </Modal>
+      )}
       {editando && (
         <Modal titulo={`Editar reserva #${numeroVisible(editando)}`} onClose={() => setEditando(null)} ancho="max-w-3xl" scrollInterno cierraConFondo={false}>
           <AvisoSenaPagada r={editando} ocupado={pending} onResolver={puedeEscribir ? () => { const x = editando; setEditando(null); resolverSena(x) } : undefined} />
