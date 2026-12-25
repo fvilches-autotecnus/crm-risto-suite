@@ -10,7 +10,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const no = () => new NextResponse('No se encontró el comprobante', { status: 404 })
   if (ctx.esMarketing || !UUID.test(id)) return no()
   const n = Number(new URL(req.url).searchParams.get('n') ?? 0)
-  if (!Number.isInteger(n) || n < 0 || n > 4) return no()
+  if (!Number.isInteger(n) || n < 0 || n > 9) return no()
   // la lee con la sesión del usuario: las reglas de la base ya limitan por negocio y por sede
   const { data } = await ctx.supabase.from('reservas').select('comprobantes').eq('id', id).eq('negocio_id', ctx.negocio.id).maybeSingle()
   const path = ((data?.comprobantes as string[] | null) ?? [])[n]
